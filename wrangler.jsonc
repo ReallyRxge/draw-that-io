@@ -1,0 +1,11 @@
+{
+  // Settings for hosting the game free on Cloudflare Workers.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "draw-that-io",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public" },
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "GameHost" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameHost"] }]
+}

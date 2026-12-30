@@ -13,6 +13,16 @@ Then open http://localhost:3000. Devices on the same Wi-Fi can use your computer
 
 ## Put it online
 
+### Cloudflare Workers (free)
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Workers & Pages** and create an application from a GitHub repository.
+2. Choose this repo. Keep the name `draw-that-io`, which has to match `wrangler.jsonc`.
+3. Leave the build command empty and the deploy command as `npx wrangler deploy`, then deploy.
+
+Each push to `main` then updates the game, which ends any game in progress. To try it on Cloudflare's engine locally, run `npx wrangler dev`.
+
+### Render
+
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/ReallyRxge/draw-that-io) for free. The settings are in `render.yaml`.
 
 ### Wispbyte (free, no card)
@@ -30,11 +40,12 @@ It runs anywhere that runs Node.js **and gives you a public web address or an op
 - Build command: `npm install`. Start command: `npm start`.
 - Port: it uses the `PORT` (or `SERVER_PORT`) the host sets, otherwise 3000.
 - Health check: `/health`.
-- Run one copy only. Rooms live in memory, so a restart ends any game in progress.
+- On Node.js hosts, run one copy only. Rooms live in memory, so a restart ends any game in progress.
 
 ## How it fits together
 
-- `server.js`: web server, rooms and connections
+- `rooms.js`: rooms and who is in them
+- `server.js` runs it on Node.js, `worker.js` runs it on Cloudflare
 - `public/js/engine.js`: all the rules, shared by the server and the practice mode
 - `public/js/board.js`, `paint.js`: the drawing, and how each brush looks
 - `public/js/words.js`: the word list, easy to add to

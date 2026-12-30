@@ -3,7 +3,7 @@ export function connect(hello, { onMessage, onStatus }) {
   let ws, closed = false, tries = 0, timer, seat = null;
   const open = () => {
     clearTimeout(timer);
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     const mine = ws;
     ws.onopen = () => ws.send(JSON.stringify(seat ? { t: 'join', ...seat, resume: true } : hello));
     ws.onmessage = e => {
@@ -26,9 +26,11 @@ export function connect(hello, { onMessage, onStatus }) {
   const wake = () => { if (!document.hidden && !closed && ws.readyState > 1) open(); };
   document.addEventListener('visibilitychange', wake);
   addEventListener('online', wake);
+  // Lets the server tell a quiet player from a phone that has vanished.
+  const beat = setInterval(() => { if (ws.readyState === 1) ws.send('{"t":"ping"}'); }, 20000);
   open();
   return {
     send: m => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); },
-    close: () => { closed = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); ws.close(); },
+    close: () => { closed = true; clearTimeout(timer); clearInterval(beat); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake); ws.close(); },
   };
 }
