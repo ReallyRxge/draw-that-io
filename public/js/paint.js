@@ -145,6 +145,17 @@ function paintArea(ctx, { runs }, colour) {
   for (let i = 0; i < runs.length; i += 3) ctx.fillRect(runs[i + 1], runs[i], runs[i + 2], 1);
 }
 
+/** A resized fill is drawn full size on a sheet of its own first, so no gaps open up between its rows. */
+function paintScaled(ctx, area, colour) {
+  const [x, y, x1, y1] = area.box;
+  if (x1 <= x) return;
+  const s = Object.assign(document.createElement('canvas'), { width: x1 - x, height: y1 - y }), c = s.getContext('2d');
+  c.translate(-x, -y);
+  paintArea(c, area, colour);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(s, x, y);
+}
+
 const sheet = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
 const EVERY = 10, KEEP = 4;
 
@@ -197,20 +208,20 @@ export class Painter {
   /** Draw a list of pieces on a clean page, or on nothing if clear is set. */
   assemble(ctx, list, clear = false) {
     if (clear) ctx.clearRect(0, 0, W, H); else { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
-    const one = (to, op, c, dx, dy) => {
+    const one = (to, op, c, ...places) => {
       to.save();
-      to.translate(dx, dy);
-      if (op.t === 'fill') paintArea(to, this.areas.get(op), c); else drawStroke(to, { ...op, c }, 0, true, {});
+      for (const { s, dx, dy } of places) { to.translate(dx, dy); to.scale(s, s); }
+      if (op.t === 'fill') (places[0].s === 1 ? paintArea : paintScaled)(to, this.areas.get(op), c); else drawStroke(to, { ...op, c }, 0, true, {});
       to.restore();
     };
     for (const p of list) {
-      if (!p.cuts.length) { one(ctx, p.op, p.c, p.dx, p.dy); continue; }
+      if (!p.cuts.length) { one(ctx, p.op, p.c, p); continue; }
       // Partly rubbed out: rub it out on a sheet of its own first, so nothing underneath is touched.
       const s = this.scratch.getContext('2d');
       s.clearRect(0, 0, W, H);
-      one(s, p.op, p.c, p.dx, p.dy);
+      one(s, p.op, p.c, p);
       s.globalCompositeOperation = 'destination-out';
-      for (const c of p.cuts) one(s, c.op, c.op.c, p.dx + c.dx, p.dy + c.dy);
+      for (const c of p.cuts) one(s, c.op, c.op.c, p, c);
       s.globalCompositeOperation = 'source-over';
       ctx.globalCompositeOperation = p.op.b === 'highlighter' ? 'multiply' : 'source-over';
       ctx.drawImage(this.scratch, 0, 0);

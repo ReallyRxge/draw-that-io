@@ -30,7 +30,8 @@ test('edits that make no sense are refused', () => {
   const b = newBoard();
   draw(b, 'line', [0, 0, 100, 100]); draw(b, 'line', [0, 50, 100, 50], 'eraser');
   for (const m of [{ ids: [] }, { ids: 'x', gone: true }, { ids: [5], gone: true }, { ids: [-1], gone: true }, { ids: [1], gone: true }, { ids: [0.5], gone: true },
-    { ids: [0], dx: 0, dy: 0 }, { ids: [0], dx: NaN, dy: 1 }, { ids: [0], c: 'red' }, { ids: [0], c: null }]) assert.equal(applyDraw(b, { k: 'edit', ...m }), null, JSON.stringify(m));
+    { ids: [0], dx: 0, dy: 0 }, { ids: [0], dx: NaN, dy: 1 }, { ids: [0], c: 'red' }, { ids: [0], c: null },
+    { ids: [0], s: 0, x: 0, y: 0 }, { ids: [0], s: -2, x: 0, y: 0 }, { ids: [0], s: 2, x: 0 }, { ids: [0], s: 1, x: 0, y: 0 }, { ids: [0], s: 99, x: 0, y: 0 }]) assert.equal(applyDraw(b, { k: 'edit', ...m }), null, JSON.stringify(m));
   applyDraw(b, { k: 'clear' });
   assert.equal(applyDraw(b, { k: 'edit', ids: [0], gone: true }), null);
   assert.equal(b.ops.length, 3);
@@ -68,4 +69,20 @@ test('a shape can be solid, but nothing else can, and then a tap anywhere inside
   draw(one, 'rect', [100, 100, 500, 400]); draw(one, 'rect', [200, 200, 300, 300]);
   one.ops[0].f = true;
   assert.equal(pieceAt(pieces(one.ops), null, 450, 350, 12).i, 0);
+});
+
+test('resizing keeps the chosen corner still, and moves, taps, paint and rubbed-out parts follow', () => {
+  const b = newBoard(), of = () => area(105, 105, 295, 195);
+  draw(b, 'rect', [100, 100, 300, 200]); applyDraw(b, { k: 'fill', c: B, x: 150, y: 150 }); draw(b, 'line', [200, 50, 200, 250], 'eraser', 20);
+  assert.deepEqual(applyDraw(b, { k: 'edit', ids: [0, 1], s: 2.00004, x: 100, y: 100 }), { k: 'edit', ids: [0, 1], s: 2, x: 100, y: 100 });
+  applyDraw(b, { k: 'edit', ids: [0, 1], dx: 10, dy: 0 });
+  let list = pieces(b.ops);
+  const at = (x, y) => pieceAt(list, of, x, y, 12)?.i;
+  assert.deepEqual([list[0].s, list[0].dx, list[0].dy], [2, -90, -100]);
+  assert.equal(at(110, 200), 0); assert.equal(at(510, 200), 0); assert.equal(at(200, 200), 1);
+  assert.equal(at(325, 200), undefined, 'rubbed out, twice as wide'); assert.equal(at(335, 200), 1);
+  assert.deepEqual(family(list, of, list[1]).map(p => p.i), [0, 1]);
+  draw(b, 'line', [450, 50, 450, 350], 'eraser', 20); applyDraw(b, { k: 'edit', ids: [0, 1], s: 0.5, x: 110, y: 100 });
+  list = pieces(b.ops);
+  assert.equal(at(280, 150), undefined, 'rubbed out after resizing'); assert.equal(at(290, 150), 1); assert.equal(at(210, 150), undefined);
 });

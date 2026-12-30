@@ -128,9 +128,18 @@ input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--bl
 .drawing.picking #canvas { cursor: crosshair; }
 .drawing.selecting #canvas { cursor: move; }
 #picked { position: absolute; border: 2px dashed var(--blue); outline: 1.5px solid #fff; border-radius: 6px; pointer-events: none; }
+#picked i { --out: -18px; position: absolute; width: 36px; height: 36px; display: grid; place-items: center; pointer-events: auto; touch-action: none; }
+#picked i::after { content: ''; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2.5px solid var(--blue); }
+#picked [data-corner=nw] { top: var(--out); left: var(--out); } #picked [data-corner=se] { bottom: var(--out); right: var(--out); }
+#picked [data-corner=ne] { top: var(--out); right: var(--out); } #picked [data-corner=sw] { bottom: var(--out); left: var(--out); }
+#picked [data-corner=nw], #picked [data-corner=se] { cursor: nwse-resize; } #picked [data-corner=ne], #picked [data-corner=sw] { cursor: nesw-resize; }
+#picked.small i { --out: -26px; }
+#picked.small:not(.end) [data-corner^=n], #picked.small.end [data-corner^=s] { display: none; }
 #unwanted { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 500; border-radius: var(--r2); pointer-events: auto; }
 #unwanted svg { width: 18px; }
 #picked.low #unwanted { bottom: auto; top: 6px; }
+#picked.small.end #unwanted { bottom: calc(100% + 30px); }
+#picked.small.low #unwanted { top: calc(100% + 30px); }
 #picked.left #unwanted { left: 0; transform: none; }
 #picked.right #unwanted { left: auto; right: 0; transform: none; }
 #cursor { position: absolute; border: 1.5px solid #000; box-shadow: 0 0 0 1.5px #fff; border-radius: 50%; pointer-events: none; display: none; transform: translate(-50%, -50%); }

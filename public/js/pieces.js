@@ -12,8 +12,9 @@ export function strokeBox({ b, w, p }) {
 const touch = (a, b) => a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 
 /**
- * Work through the history and list what is on the page, bottom first. i is the piece's place in the history, dx and dy
- * how far it has been moved, and cuts the eraser strokes that went over it, which travel with it.
+ * Work through the history and list what is on the page, bottom first. i is the piece's place in the history. A spot
+ * x, y of the piece as first drawn is now at x * s + dx, y * s + dy. cuts are the eraser strokes that went over it, placed
+ * the same way within the piece, so they travel and grow with it.
  */
 export function pieces(ops) {
   let list = [];
@@ -22,15 +23,24 @@ export function pieces(ops) {
     else if (op.t === 'edit') {
       const hit = p => op.ids.includes(p.i);
       if (op.gone) list = list.filter(p => !hit(p));
-      else for (const p of list) if (hit(p)) { if (op.c) p.c = op.c; else { p.dx += op.dx; p.dy += op.dy; } }
+      else for (const p of list) if (hit(p)) change(p, op);
     } else if (op.b === 'eraser') {
       const box = strokeBox(op);
-      for (const p of list) if (!p.box || touch(box, shift(p.box, p))) p.cuts.push({ op, dx: -p.dx, dy: -p.dy });
-    } else list.push({ i, op, c: op.c, dx: 0, dy: 0, cuts: [], box: op.t === 'stroke' ? strokeBox(op) : null });
+      for (const p of list) if (!p.box || touch(box, shift(p.box, p))) p.cuts.push({ op, s: 1 / p.s, dx: -p.dx / p.s, dy: -p.dy / p.s });
+    } else list.push({ i, op, c: op.c, s: 1, dx: 0, dy: 0, cuts: [], box: op.t === 'stroke' ? strokeBox(op) : null });
   });
   return list;
 }
-export const shift = (b, { dx, dy }) => [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy];
+function change(p, op) {
+  if (op.c) p.c = op.c;
+  else if (op.s) {
+    if (p.s * op.s < 0.02 || p.s * op.s > 50) return;
+    p.s *= op.s;
+    p.dx = op.x + (p.dx - op.x) * op.s;
+    p.dy = op.y + (p.dy - op.y) * op.s;
+  } else { p.dx += op.dx; p.dy += op.dy; }
+}
+export const shift = (b, { s, dx, dy }) => [b[0] * s + dx, b[1] * s + dy, b[2] * s + dx, b[3] * s + dy];
 
 /** How far a spot is from the middle of a stroke. */
 function distance({ p }, x, y) {
@@ -57,15 +67,15 @@ function inside({ p }, box, x, y) {
 export function pieceAt(list, areaOf, x, y, near) {
   let exact = null, close = null, gap = near, around = null, size = Infinity;
   for (const p of [...list].reverse()) {
-    const px = x - p.dx, py = y - p.dy;
-    if (p.cuts.some(c => distance(c.op, px - c.dx, py - c.dy) < c.op.w / 2)) continue;
+    const px = (x - p.dx) / p.s, py = (y - p.dy) / p.s;
+    if (p.cuts.some(c => distance(c.op, (px - c.dx) / c.s, (py - c.dy) / c.s) < c.op.w / 2)) continue;
     if (p.op.t === 'fill') {
-      const { runs } = areaOf(p.op);
-      for (let i = 0; !exact && i < runs.length; i += 3) if (runs[i] === py && px >= runs[i + 1] && px < runs[i + 1] + runs[i + 2]) exact = p;
+      const { runs } = areaOf(p.op), row = Math.floor(py);
+      for (let i = 0; !exact && i < runs.length; i += 3) if (runs[i] === row && px >= runs[i + 1] && px < runs[i + 1] + runs[i + 2]) exact = p;
       continue;
     }
     const within = inside(p.op, p.box, px, py);
-    const d = within && p.op.f ? 0 : distance(p.op, px, py) - p.op.w / 2, area = (p.box[2] - p.box[0]) * (p.box[3] - p.box[1]);
+    const d = within && p.op.f ? 0 : (distance(p.op, px, py) - p.op.w / 2) * p.s, area = (p.box[2] - p.box[0]) * (p.box[3] - p.box[1]) * p.s ** 2;
     if (d <= 0) exact ??= p;
     else if (d < gap) { close = p; gap = d; }
     if (area < size && within) { around = p; size = area; }
@@ -81,7 +91,7 @@ export function family(list, areaOf, p) {
     let best = null, size = Infinity;
     for (const s of list) {
       if (s.op.t !== 'stroke') continue;
-      const b = shift(s.box, s), wide = b[2] - b[0], tall = b[3] - b[1], slack = s.op.w + 6;
+      const b = shift(s.box, s), wide = b[2] - b[0], tall = b[3] - b[1], slack = s.op.w * s.s + 6;
       const fits = [a[0] - b[0], a[1] - b[1], b[2] - a[2], b[3] - a[3]].every((d, i) => d >= -2 && d <= slack + 0.12 * (i % 2 ? tall : wide));
       if (fits && wide * tall < size) { best = s; size = wide * tall; }
     }

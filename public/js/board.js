@@ -50,13 +50,19 @@ export function applyDraw(board, m) {
       return add({ t: 'fill', c: clean.c, x: clean.x, y: clean.y }) ? clean : null;
     }
     case 'edit': {
-      // Move, recolour or delete pieces already on the page. The pieces stay in the history, so undo can bring them back.
+      // Move, resize, recolour or delete pieces already on the page. The pieces stay in the history, so undo can bring them back.
       const from = board.ops.findLastIndex(o => o.t === 'clear');
       const ok = i => Number.isInteger(i) && i > from && ['stroke', 'fill'].includes(board.ops[i]?.t) && board.ops[i].b !== 'eraser';
       if (!Array.isArray(m.ids) || !m.ids.length || m.ids.length > 100 || !m.ids.every(ok)) return null;
       const change = {};
       if (m.gone === true) change.gone = true;
-      else if (m.c !== undefined) { if (!isColour(m.c)) return null; change.c = m.c; } else {
+      else if (m.c !== undefined) { if (!isColour(m.c)) return null; change.c = m.c; } else if (m.s !== undefined) {
+        // Grow or shrink by s, with the spot x, y staying put.
+        if (![m.s, m.x, m.y].every(finite) || m.s < 0.02 || m.s > 50 || m.s === 1) return null;
+        change.s = Math.round(m.s * 1000) / 1000;
+        change.x = Math.round(Math.max(-9 * W, Math.min(9 * W, m.x)));
+        change.y = Math.round(Math.max(-9 * H, Math.min(9 * H, m.y)));
+      } else {
         if (!finite(m.dx) || !finite(m.dy)) return null;
         change.dx = Math.round(Math.max(-W, Math.min(W, m.dx)));
         change.dy = Math.round(Math.max(-H, Math.min(H, m.dy)));

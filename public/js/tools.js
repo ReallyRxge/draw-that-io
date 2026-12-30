@@ -23,7 +23,7 @@ const TOOLS = [
   ['oval', 'Circle', 'O', 'Drag out a circle or oval', '<circle cx="12" cy="12" r="8"/>'],
   ['triangle', 'Triangle', 'T', 'Drag out a triangle', '<path d="M12 5l9 14H3z"/>'],
   ['picker', 'Colour picker', 'I', 'Copies a colour from the drawing', '<path d="M4 20l1-4 8-8 3 3-8 8zM12 7l5 5M15 9l3-5 2 2-4 4"/>'],
-  ['select', 'Select', 'V', 'Tap a piece to move, recolour or delete it', '<path d="M5 3l14 8-6 2-3 6z"/>'],
+  ['select', 'Select', 'V', 'Tap a piece, then drag it or its corners', '<path d="M5 3l14 8-6 2-3 6z"/>'],
   ['undo', 'Undo', 'Ctrl+Z', 'Takes back the last thing', '<path d="M8 5L3 10l5 5M3 10h11q6 0 6 5t-6 5h-3"/>'],
   ['redo', 'Redo', 'Ctrl+Y', 'Puts it back', '<path d="M16 5l5 5-5 5M21 10H10q-6 0-6 5t6 5h3"/>'],
   ['clear', 'Clear', '', 'Wipes the whole drawing', '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>'],
@@ -101,19 +101,26 @@ export function setupTools({ board, painter, canDraw, send }) {
     preview.clearRect(0, 0, W, H);
     $('picked').hidden = true;
   }
-  function showPicked(dx = 0, dy = 0) {
-    const mine = pieces(board().ops).filter(p => picked.ids.includes(p.i)), box = [W, H, 0, 0];
+  /** Draw the box round the picked pieces, moved or resized by `by` if they are being dragged. */
+  function showPicked(by = { s: 1, dx: 0, dy: 0 }) {
+    const mine = pieces(board().ops).filter(p => picked.ids.includes(p.i));
+    let box = [Infinity, Infinity, -Infinity, -Infinity];
     if (!mine.length) return unpick();
     for (const p of mine) {
-      const b = shift(p.box ?? areaOf(p.op).box, p);
-      box[0] = Math.min(box[0], b[0] + dx); box[1] = Math.min(box[1], b[1] + dy); box[2] = Math.max(box[2], b[2] + dx); box[3] = Math.max(box[3], b[3] + dy);
+      const b = shift(shift(p.box ?? areaOf(p.op).box, p), by);
+      box = [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])];
     }
+    picked.box = box;
     const [x0, y0, x1, y1] = box.map((v, i) => Math.max(0, Math.min(i % 2 ? H : W, v)) / (i % 2 ? H : W) * 100);
     Object.assign($('picked').style, { left: x0 + '%', top: y0 + '%', width: x1 - x0 + '%', height: y1 - y0 + '%' });
     // Keep the button on the page: above the piece, or under its top edge if there is no room.
-    $('picked').classList.toggle('low', y0 / 100 * stage.clientHeight < 46);
-    $('picked').classList.toggle('left', x0 / 100 * stage.clientWidth < 60 && x1 - x0 < 25);
-    $('picked').classList.toggle('right', (100 - x1) / 100 * stage.clientWidth < 60 && x1 - x0 < 25);
+    const tall = stage.clientHeight / 100, wide = stage.clientWidth / 100, small = Math.min((x1 - x0) * wide, (y1 - y0) * tall) < 110;
+    $('picked').classList.toggle('low', y0 * tall < (small ? 70 : 46));
+    // A small piece only gets two corner handles, or they would cover it.
+    $('picked').classList.toggle('small', small);
+    $('picked').classList.toggle('end', small && (100 - y1) * tall < 30);
+    $('picked').classList.toggle('left', x0 * wide < 60 && x1 - x0 < 25);
+    $('picked').classList.toggle('right', (100 - x1) * wide < 60 && x1 - x0 < 25);
     $('picked').hidden = false;
   }
   function grab(e, x, y) {
@@ -126,18 +133,27 @@ export function setupTools({ board, painter, canDraw, send }) {
     showPicked();
   }
   function drag(e) {
-    const [x, y] = where(e), dx = x - stroke.x, dy = y - stroke.y;
+    const [x, y] = where(e);
+    let dx = x - stroke.x, dy = y - stroke.y;
     if (!stroke.pic && Math.hypot(dx, dy) < 6 * W / canvas.clientWidth) return;
     stroke.pic ??= painter.lift(pieces(board().ops), picked.ids);
-    Object.assign(stroke, { dx, dy });
+    let s = 1;
+    if (stroke.from) {
+      // Resizing: the opposite corner stays put, and the size follows the finger along the diagonal.
+      const [ax, ay] = stroke.from, vx = stroke.x - ax, vy = stroke.y - ay, [x0, y0, x1, y1] = stroke.box, long = Math.max(x1 - x0, y1 - y0);
+      s = ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy);
+      s = Math.round(Math.max(24 / long, Math.min(2 * W / long, s)) * 1000) / 1000;
+      dx = ax - ax * s; dy = ay - ay * s;
+    }
+    Object.assign(stroke, { s, dx, dy });
     preview.clearRect(0, 0, W, H);
-    preview.drawImage(stroke.pic, dx, dy);
-    showPicked(dx, dy);
+    preview.drawImage(stroke.pic, dx, dy, W * s, H * s);
+    showPicked({ s, dx, dy });
   }
   function letGo() {
-    const { dx, dy, pic, again } = stroke;
+    const { s, dx, dy, pic, again, from } = stroke;
     stroke = null;
-    if (pic) { change({ dx, dy }); painter.drop(); preview.clearRect(0, 0, W, H); } else if (again) {
+    if (pic) { change(from ? { s, x: from[0], y: from[1] } : { dx, dy }); painter.drop(); preview.clearRect(0, 0, W, H); } else if (again) {
       // A second tap swaps between a filled shape and just the part that was tapped.
       const list = pieces(board().ops), p = list.find(q => q.i === picked.main), all = family(list, areaOf, p).map(q => q.i);
       if (all.length < 2) return;
@@ -160,6 +176,15 @@ export function setupTools({ board, painter, canDraw, send }) {
     if (done) showNote('Deleted', 'Undo brings it back');
   }
   $('unwanted').addEventListener('click', remove);
+  $('picked').addEventListener('pointerdown', e => {
+    const corner = e.target.dataset.corner;
+    if (!corner || !picked || stroke || e.button || !canDraw()) return;
+    e.preventDefault();
+    const [x, y] = where(e), box = picked.box;
+    // From here on the canvas follows the finger, as it does for any other drag.
+    try { canvas.setPointerCapture(e.pointerId); } catch { return; }
+    stroke = { id: e.pointerId, x, y, grab: true, box, from: [Math.round(corner.includes('w') ? box[2] : box[0]), Math.round(corner.includes('n') ? box[3] : box[1])] };
+  });
 
   function finish() {
     if (!stroke) return;
