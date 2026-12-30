@@ -52,3 +52,10 @@ test('if one picture model turns a word down, the other draws it', async () => {
   assert.equal(new TextDecoder().decode(await helper.outline('Wolverine')), 'backup');
   assert.deepEqual(asked.map(m => m.split('/').pop()), ['gemma-4-26b-a4b-it', 'flux-1-schnell', 'flux-2-klein-4b']);
 });
+
+test('a word can have three different outlines, each paid for once, and no more', async () => {
+  const { helper, asked } = setup();
+  for (const v of [1, 2, 3, 2]) await helper.outline('Naruto', v);
+  assert.deepEqual(asked.map(m => m.split('/').pop()), ['gemma-4-26b-a4b-it', 'flux-1-schnell', 'flux-2-klein-4b', 'flux-1-schnell']);
+  for (const v of [0, 4, NaN, 1.5]) await assert.rejects(helper.outline('Naruto', v), { status: 404 });
+});

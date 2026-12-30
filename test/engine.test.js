@@ -246,3 +246,30 @@ test('the artist cannot skip their turn', () => {
   game.handle(ids[0], { t: 'skip' });
   assert.equal(game.phase, 'drawing');
 });
+
+test('emojis are limited for each person, and say who sent them', () => {
+  const { game, clock, inbox, ids } = playing(3), seen = () => inbox[ids[0]].filter(m => m.t === 'react');
+  for (let i = 0; i < 20; i++) game.handle(ids[1], { t: 'react', e: '🔥' });
+  game.handle(ids[2], { t: 'react', e: '😂' }); game.handle(ids[2], { t: 'react', e: 'rude' });
+  assert.deepEqual(seen().map(m => [m.e, m.from]), [['🔥', ids[1]], ['😂', ids[2]]]);
+  clock.tick(1000); game.handle(ids[1], { t: 'react', e: '🔥' }); assert.equal(seen().length, 2);
+  clock.tick(1500); game.handle(ids[1], { t: 'react', e: '🔥' }); assert.equal(seen().length, 3);
+  for (let i = 0; i < 5; i++) game.handle(ids[1], { t: 'chat', text: 'guess ' + i });
+  assert.equal(inbox[ids[0]].filter(m => m.kind === 'chat').length, 5, 'emojis do not use up guesses');
+});
+
+test('the last round is worth double, unless it is the only one', () => {
+  const gains = rounds => {
+    const { game, clock, ids } = setup(2), out = [];
+    game.handle(ids[0], { t: 'settings', rounds }); game.handle(ids[0], { t: 'start' });
+    for (let turn = 0; turn < rounds * 2; turn++) {
+      const artist = game.drawerId, other = ids.find(i => i !== artist);
+      game.handle(artist, { t: 'pick', i: 0 }); game.handle(other, { t: 'chat', text: 'ice cream' });
+      out.push([game.player(other).gain, game.player(artist).gain, game.stateFor(game.player(other)).double]);
+      clock.tick(REVEAL_MS);
+    }
+    return out;
+  };
+  assert.deepEqual(gains(1), [[550, 280, false], [550, 280, false]]);
+  assert.deepEqual(gains(2), [[550, 280, false], [550, 280, false], [1100, 550, true], [1100, 550, true]]);
+});

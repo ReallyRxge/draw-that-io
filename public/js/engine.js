@@ -5,6 +5,7 @@ import { MODES, wordsFor } from './words.js';
 
 export const MAX_PLAYERS = 12;
 export const REACTIONS = ['😂', '🔥', '👏', '😍', '🤔', '💀'];
+export const REACT_MS = 2500; // one emoji each this often, so nobody can flood the screen
 export const CHOOSE_MS = 15000, REVEAL_MS = 6000, GRACE_MS = 20000, LOBBY_KEEP_MS = 300000;
 export const DEFAULTS = { rounds: 3, time: 80, hints: 2, choices: 3, mode: 'everything' };
 
@@ -87,7 +88,7 @@ export class Game {
     for (let n = 2; this.players.some(p => p.name.toLowerCase() === unique.toLowerCase()); n++) unique = `${base} ${n}`;
     const p = {
       id: 'p' + this.nextId++, token, name: unique, avatar: cleanFace(avatar),
-      score: 0, gain: 0, vote: 0, guessed: false, connected: true, away: false, host: !this.players.length, grace: null, talk: [],
+      score: 0, gain: 0, vote: 0, guessed: false, connected: true, away: false, host: !this.players.length, grace: null, talk: [], reacted: -Infinity,
     };
     this.players.push(p);
     this.system(`${p.name} joined`, p.id);
@@ -233,6 +234,9 @@ export class Game {
     this.broadcastState();
   }
 
+  /** Everything counts double in the last round, so nobody is out of it early. */
+  get double() { return this.settings.rounds > 1 && this.round === this.settings.rounds; }
+
   mask() { return [...this.word].map((c, n) => (!isLetter(c) || this.shown.has(n) ? c : '_')); }
 
   everyoneGuessed() {
@@ -244,7 +248,7 @@ export class Game {
     const left = Math.max(0, this.endsAt - this.clock.now()) / this.total;
     const first = !this.players.some(q => q.guessed);
     p.guessed = true;
-    p.gain = Math.round((100 + 400 * left) / 10) * 10 + (first ? 50 : 0);
+    p.gain = (Math.round((100 + 400 * left) / 10) * 10 + (first ? 50 : 0)) * (this.double ? 2 : 1);
     this.toAll({ t: 'chat', kind: 'correct', from: p.id, name: p.name, text: 'guessed it' });
     if (this.everyoneGuessed()) this.endTurn('all');
     else this.broadcastState();
@@ -289,8 +293,10 @@ export class Game {
         return;
       case 'chat': return this.chat(p, cleanText(m.text, 100));
       case 'react':
-        if (REACTIONS.includes(m.e) && this.mayTalk(p)) this.toAll({ t: 'react', e: m.e, name: p.name });
-        return;
+        // A little slack, as messages can bunch up on the way here.
+        if (!REACTIONS.includes(m.e) || this.clock.now() - p.reacted < REACT_MS - 400) return;
+        p.reacted = this.clock.now();
+        return this.toAll({ t: 'react', e: m.e, name: p.name, from: p.id });
       case 'vote': return this.vote(p, m.v);
       case 'leave': return this.leave(id);
     }
@@ -332,7 +338,7 @@ export class Game {
     if (!['drawing', 'reveal'].includes(this.phase) || p.id === this.drawerId) return;
     if (p.vote || (v !== 1 && v !== -1)) return;
     p.vote = v;
-    this.toAll({ t: 'react', e: v > 0 ? '👍' : '👎', name: p.name });
+    this.toAll({ t: 'react', e: v > 0 ? '👍' : '👎', name: p.name, from: p.id });
     this.broadcastState();
   }
 
@@ -374,7 +380,7 @@ export class Game {
   stateFor(p) {
     const drawer = p.id === this.drawerId;
     const s = {
-      t: 'state', you: p.id, code: this.code, phase: this.phase, round: this.round,
+      t: 'state', you: p.id, code: this.code, phase: this.phase, round: this.round, double: this.inGame && this.double,
       settings: { ...this.settings, customCount: this.customWords.length },
       drawer: this.drawerId,
       players: this.players.map(({ id, name, avatar, score, gain, guessed, connected, host }) => ({ id, name, avatar, score, gain, guessed, connected, host })),

@@ -4,7 +4,7 @@ import { WORDS } from './public/js/words.js';
 
 const TEXT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const KINDS = {
-  characters: 'a well-known character', screen: 'the title of a film, TV show or video game', animals: 'an animal or creature',
+  characters: 'a well-known character', anime: 'from Japanese anime or manga', screen: 'the title of a film, TV show or video game', animals: 'an animal or creature',
   food: 'a food or drink', places: 'a place or landmark', things: 'an object or a type of person', actions: 'an action or a saying',
 };
 const KIND_OF = new Map(Object.entries(WORDS).flatMap(([pack, words]) => words.map(w => [w, KINDS[pack]])));
@@ -77,14 +77,16 @@ export class Helper {
     });
   }
 
-  /** The outline, as the bytes of a picture. */
-  async outline(word) {
+  /** An outline, as the bytes of a picture. Each word can have up to three, in case the first is no good. */
+  async outline(word, version = 1) {
     const kind = this.kind(word);
-    return this.once('outline:' + word, async () => {
+    if (![1, 2, 3].includes(version)) throw new HelpError(404, 'no such version');
+    return this.once('outline:' + word + (version > 1 ? ':' + version : ''), async () => {
       const tips = await this.tips(word);
       const prompt = `Very simple black outline drawing of ${word}, ${kind}. ${tips.join('. ')}. Colouring book page for young children, few bold clean black lines, one subject centred and fully in view, plain white background, no shading, no grey, no colour, no words or letters.`;
       // One knows characters better, the other draws bolder lines. Either may turn a word down, so the other is the backup.
-      const order = kind === KINDS.characters ? ['schnell', 'klein'] : ['klein', 'schnell'];
+      const order = kind === KINDS.characters || kind === KINDS.anime ? ['schnell', 'klein'] : ['klein', 'schnell'];
+      if (version === 2) order.reverse();
       for (const name of order) {
         try {
           const r = await this.ask(...PICTURES[name](prompt));

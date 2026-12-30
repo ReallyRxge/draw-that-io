@@ -49,7 +49,7 @@
 </main>
 
 <main id="lobby">
-  <header><h1>Wonky</h1><button class="plain" data-do="leave">Leave</button></header>
+  <header><h1>Wonky</h1><div class="top"><button class="icon sound"></button><button class="plain" data-do="leave">Leave</button></div></header>
   <section class="paper invite">
     <h2>Room <b id="roomCode"></b></h2>
     <p>Send your friends the link and they'll land straight in this room.</p>
@@ -82,7 +82,7 @@
     <div id="clock" role="timer"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle id="sweep" cx="20" cy="20" r="17" pathLength="100"/></svg><b></b></div>
     <div id="word" aria-live="polite"></div>
     <div class="top"><span id="round"></span>
-      <button class="icon" id="mute" aria-label="Sound"></button>
+      <button class="icon sound" id="mute"></button>
       <button class="icon" data-do="leave" aria-label="Leave game" data-tip="Leave game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   </header>
   <ul id="players"></ul>
@@ -100,7 +100,7 @@
   <div id="ticker" aria-hidden="true"></div>
   <section id="tools" aria-label="Drawing tools">
     <div id="brushes" role="toolbar" aria-label="Tools"></div>
-    <div class="size"><i></i><input type="range" id="size" min="0" max="100" aria-label="Brush size" data-tip="Brush size" data-about="Or press [ and ]"><span id="tally" data-tip="Likes and dislikes" data-about="What the others think of your drawing"></span><button type="button" id="help" data-tip="AI help" data-about="A guideline to trace and three ideas. Only you see it" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8zM19 3v4M17 5h4M19 16v4M17 18h4"/></svg><span>AI help</span></button></div>
+    <div class="size"><i></i><input type="range" id="size" min="0" max="100" aria-label="Brush size" data-tip="Brush size" data-about="Or press [ and ]"><span id="tally" data-tip="Likes and dislikes" data-about="What the others think of your drawing"></span><button type="button" id="help" data-tip="AI help" data-about="Ideas and guidelines. Only you see them" aria-haspopup="menu" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8zM19 3v4M17 5h4M19 16v4M17 18h4"/></svg><span>AI help</span></button></div>
     <div id="colours" role="group" aria-label="Colours"><label id="mix" class="own" data-tip="Mix a colour" data-about="Choose any colour you like"><input type="color" id="custom" value="#e5322d" aria-label="Mix a colour"></label><div id="recents"></div></div>
   </section>
   <section id="talk">
@@ -117,6 +117,14 @@
 </main>
 
 <div id="menu" role="menu" hidden></div>
+<div id="levels" role="menu" aria-label="AI help level" hidden>
+  <button type="button" role="menuitemradio" data-level="1"><b>1</b><span>Ideas<small>Three things to draw</small></span></button>
+  <button type="button" role="menuitemradio" data-level="2"><b>2</b><span>Outline<small>The main shape to trace</small></span></button>
+  <button type="button" role="menuitemradio" data-level="3"><b>3</b><span>Full guide<small>The lines inside too</small></span></button>
+  <button type="button" role="menuitemradio" data-level="0"><b></b><span>Off</span></button>
+  <button type="button" role="menuitem" id="another" hidden>Try another guideline</button>
+</div>
+<dialog id="viewer"><img alt=""><p></p><div><a class="big" download>Save picture</a><button type="button" class="big second">Close</button></div></dialog>
 <div id="tip" aria-hidden="true" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="js/app.js"></script>

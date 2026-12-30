@@ -1,13 +1,14 @@
 import { newBoard, applyDraw } from './board.js';
 import { Painter } from './paint.js';
-import { REACTIONS } from './engine.js';
+import { REACTIONS, REACT_MS } from './engine.js';
 import { connect } from './net.js';
 import { startSolo } from './solo.js';
 import { setupTools } from './tools.js';
 import { setupHelp } from './help.js';
 import { face, savedFace, FACE_COLOURS, FACE_COUNT } from './face.js';
 import { MODES } from './words.js';
-import { play, setMuted } from './sound.js';
+import { play, setMuted, music } from './sound.js';
+import { gallery } from './gallery.js';
 
 const $ = id => document.getElementById(id);
 const body = document.body;
@@ -154,6 +155,8 @@ function goHome(msg = '', keepSeat = false, keepInvite = false) {
   if (!keepSeat) store.set('seat', null);
   setInvite(!keepInvite);
   body.classList.remove('drawing');
+  music.want(false);
+  gallery.clear();
   body.dataset.screen = 'home';
   toast('');
   $('homeMsg').textContent = msg;
@@ -180,6 +183,11 @@ document.addEventListener('click', e => {
 function render(old) {
   const s = state, phase = s.phase, changed = old?.phase !== phase || old?.drawer !== s.drawer || old?.round !== s.round;
   body.dataset.screen = phase === 'lobby' ? 'lobby' : 'game';
+  body.dataset.phase = phase;
+  if (phase === 'over') $('log').scrollTop = $('log').scrollHeight; // it is shorter now on phones
+  music.want(sound === 0);
+  if (phase === 'lobby' || (phase === 'choosing' && s.round === 1 && old?.phase === 'lobby')) gallery.clear();
+  if (phase === 'reveal' && s.word && board.ops.length) gallery.keep(`${s.round}/${s.drawer}`, painter, { word: s.word, name: byId(s.drawer)?.name ?? 'Someone', votes: s.votes });
   body.dataset.host = me().host ? 'yes' : 'no';
   const drawing = amDrawing();
   if (!drawing) tools.stop();
@@ -187,6 +195,8 @@ function render(old) {
   helpWith(drawing && !soloOnly ? s.word : null);
   if (phase === 'lobby') return renderLobby(changed);
   $('round').textContent = phase === 'over' ? '' : `Round ${s.round}/${s.settings.rounds}`;
+  $('round').classList.toggle('double', !!s.double);
+  $('round').title = s.double ? 'Last round: double points' : '';
   $('clock').style.visibility = phase === 'over' ? 'hidden' : '';
   renderPlayers();
   renderWord();
@@ -269,6 +279,7 @@ function renderPlayers() {
     const li = el('li', { className: [p.id === s.drawer && 'draws', p.guessed && 'got', !p.connected && 'off'].filter(Boolean).join(' ') },
       face(p.avatar), el('div', { className: 'nm' }, p.name + (p.id === s.you ? ' (you)' : '')),
       el('div', {}, p.connected ? String(p.score) : 'away', el('span', { hidden: p.id !== s.drawer }, matchMedia('(min-width:900px)').matches ? ' drawing' : '')));
+    li.dataset.id = p.id;
     if (me().host && !solo && p.id !== s.you) { const b = el('button', { className: 'act' }, 'Remove'); b.dataset.kick = p.id; li.append(b); }
     return li;
   }));
@@ -303,8 +314,9 @@ function renderCover() {
   c.className = s.phase;
   c.hidden = s.phase === 'drawing';
   if (s.phase === 'choosing') {
-    if (s.choices) c.replaceChildren(el('h2', {}, 'Your turn. What will you draw?'), el('div', { className: s.choices.length > 3 ? 'pick many' : 'pick' }, ...s.choices.map((w, i) => el('button', { className: 'big', onclick: () => send({ t: 'pick', i }) }, w))));
-    else c.replaceChildren(drawer ? face(drawer.avatar) : '', el('h2', {}, `${drawer?.name ?? 'Someone'} is choosing a word`));
+    const extra = s.double ? el('p', { className: 'bonus' }, 'Last round: double points') : '';
+    if (s.choices) c.replaceChildren(extra, el('h2', {}, 'Your turn. What will you draw?'), el('div', { className: s.choices.length > 3 ? 'pick many' : 'pick' }, ...s.choices.map((w, i) => el('button', { className: 'big', onclick: () => send({ t: 'pick', i }) }, w))));
+    else c.replaceChildren(extra, drawer ? face(drawer.avatar) : '', el('h2', {}, `${drawer?.name ?? 'Someone'} is choosing a word`));
   } else if (s.phase === 'reveal') {
     const why = { time: 'Time’s up', all: 'Everyone got it', gone: 'The artist wandered off' }[s.reason];
     c.replaceChildren(el('p', {}, why), el('h2', {}, s.word ? `It was “${s.word}”` : 'On to the next one'),
@@ -316,7 +328,7 @@ function renderCover() {
     const winners = top.filter(p => p.score === top[0].score);
     c.replaceChildren(el('h2', {}, winners.length > 1 ? 'It’s a draw' : `${top[0].name} wins`),
       el('div', { className: 'podium' }, ...order.map(p => el('div', { className: ['', 'first', 'second', ''][place(p)] ?? '' }, face(p.avatar), p.name, el('br'), String(p.score), el('i', {}, String(place(p)))))),
-      me().host ? el('button', { className: 'big', style: 'width:auto', onclick: () => send({ t: 'again' }) }, 'Play again') : el('p', {}, 'The host can start another game'));
+      me().host ? el('button', { className: 'big', style: 'width:auto', onclick: () => send({ t: 'again' }) }, 'Play again') : el('p', {}, 'The host can start another game'), gallery.show());
   }
 }
 
@@ -326,6 +338,7 @@ function tick() {
   $('clock').lastElementChild.textContent = sec;
   $('sweep').style.strokeDashoffset = 100 - 100 * left / state.total;
   $('clock').classList.toggle('hurry', hurry);
+  music.hurry(hurry);
   if (hurry && sec && sec !== lastTick) play('tick');
   lastTick = sec;
 }
@@ -342,6 +355,7 @@ function chat(m) {
   if (low || m.from === state?.you) log.scrollTop = log.scrollHeight;
   $('ticker').replaceChildren(...parts());
   if (m.kind === 'correct') play(m.from === state?.you ? 'correct' : 'other');
+  if (m.kind === 'correct' && m.from === state?.you) confetti();
 }
 $('say').onsubmit = e => {
   e.preventDefault();
@@ -352,11 +366,30 @@ $('say').onsubmit = e => {
 };
 // Keep the phone keyboard up when the send button is tapped.
 document.querySelector('#say button').addEventListener('pointerdown', e => e.preventDefault());
-$('reacts').append(...REACTIONS.map(e => el('button', { type: 'button', ariaLabel: 'React ' + e, onclick: () => send({ t: 'react', e }) }, e)));
+$('reacts').append(...REACTIONS.map(e => el('button', { type: 'button', ariaLabel: 'React ' + e, onclick: () => sendReaction(e) }, e)));
+function sendReaction(e) {
+  send({ t: 'react', e });
+  for (const b of $('reacts').children) b.disabled = true;
+  setTimeout(() => { for (const b of $('reacts').children) b.disabled = false; }, REACT_MS);
+}
 function react(m) {
-  const s = el('span', { style: `left:${8 + Math.random() * 74}%` }, m.e, el('small', {}, m.name));
+  // Nothing may float over the artist's page: they see it by the player's name, or by the chat line on a phone.
+  if (amDrawing()) {
+    const card = document.querySelector(`#players [data-id="${m.from}"]`), wide = card?.offsetParent && matchMedia('(min-width: 900px) and (min-height: 521px)').matches;
+    const pop = el('span', { className: 'pop' }, m.e, wide ? '' : el('small', {}, m.name)), home = wide ? card : $('ticker');
+    home.querySelector('.pop')?.remove();
+    home.append(pop);
+    return void setTimeout(() => pop.remove(), 1800);
+  }
+  while ($('floaters').querySelectorAll('.float').length >= 5) $('floaters').querySelector('.float').remove();
+  const s = el('span', { className: 'float', style: `left:${8 + Math.random() * 74}%` }, m.e, el('small', {}, m.name));
   $('floaters').append(s);
   setTimeout(() => s.remove(), 2400);
+}
+function confetti() {
+  const bits = Array.from({ length: 36 }, (_, i) => el('i', { style: `left:${50 + (Math.random() - .5) * 30}%;--x:${(Math.random() - .5) * 90}cqw;--y:${-20 - Math.random() * 60}cqh;--turn:${Math.random() * 900}deg;background:${['#2350c8', '#ffd93b', '#e5322d', '#3fae49', '#c05ad8'][i % 5]}` }));
+  $('floaters').append(...bits);
+  setTimeout(() => bits.forEach(b => b.remove()), 1700);
 }
 $('votes').addEventListener('click', e => {
   const v = +e.target.closest('button')?.dataset.vote;
@@ -371,16 +404,22 @@ function toast(text, ms = 3200) {
   $('toast').hidden = !text;
   if (text && ms) toastTimer = setTimeout(() => { $('toast').hidden = true; }, ms);
 }
-let quiet = !!store.get('quiet');
-const showMute = () => {
-  setMuted(quiet);
-  $('mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${quiet ? '<path d="M17 9l5 6M22 9l-5 6"/>' : '<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}</svg>`;
-  const label = quiet ? 'Turn sound on' : 'Turn sound off';
-  $('mute').setAttribute('aria-label', label);
-  $('mute').dataset.tip = label;
-};
-showMute();
-$('mute').onclick = () => { quiet = !quiet; store.set('quiet', quiet); showMute(); };
+// One button steps through: music and sounds, sounds only, silence.
+const SOUNDS = ['Music and sounds on', 'Music off, sounds on', 'All sound off'];
+let sound = store.get('sound') ?? (store.get('quiet') ? 2 : 0);
+function showSound() {
+  setMuted(sound === 2);
+  music.want(sound === 0 && !!state);
+  const icon = sound === 0 ? '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>'
+    : `<path d="M4 9v6h4l5 4V5L8 9z"/>${sound === 2 ? '<path d="M17 9l5 6M22 9l-5 6"/>' : '<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}`;
+  for (const b of document.querySelectorAll('.sound')) {
+    b.innerHTML = `<svg viewBox="0 0 24 24">${icon}</svg>`;
+    b.setAttribute('aria-label', 'Sound: ' + SOUNDS[sound]);
+    b.dataset.tip = SOUNDS[sound];
+  }
+}
+showSound();
+for (const b of document.querySelectorAll('.sound')) b.onclick = () => { sound = (sound + 1) % 3; store.set('sound', sound); showSound(); toast(SOUNDS[sound], 1500); };
 
 // iPhones slide the page under the keyboard instead of shrinking it, so measure what is really visible.
 const vv = window.visualViewport;

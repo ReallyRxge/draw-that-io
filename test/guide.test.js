@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { guideline } from '../public/js/guide.js';
+import { guideline, details } from '../public/js/guide.js';
 
 const W = 200, H = 150;
 /** A page with ink wherever test(x, y) says. */
@@ -25,3 +25,12 @@ test('a shape running off the bottom has no line along the edge of the page', ()
 });
 
 test('an empty page gives nothing', () => assert.deepEqual(guideline(new Uint8Array(W * H), W, H), []));
+
+test('the full guide keeps the lines inside, small dots and solid parts, each as one line', () => {
+  const head = ring(100, 75, 50), eye = (x, y) => Math.hypot(x - 85, y - 65) < 3, mouth = (x, y) => y > 94 && y < 98 && x > 80 && x < 120, hat = (x, y) => y > 4 && y < 20 && x > 70 && x < 130;
+  const paths = details(page((x, y) => head(x, y) || eye(x, y) || mouth(x, y) || hat(x, y)), W, H);
+  const near = (x, y) => paths.some(p => p.some((v, i) => i % 2 === 0 && Math.hypot(v - x, p[i + 1] - y) < 5));
+  for (const [x, y] of [[50, 75], [150, 75], [100, 125], [85, 65], [100, 96], [70, 12], [130, 12]]) assert.ok(near(x, y), `${x},${y}`);
+  assert.ok(!near(100, 12), 'solid parts are only edged'); assert.ok(paths.length <= 6, paths.length + ' lines');
+  assert.deepEqual(details(new Uint8Array(W * H), W, H), []);
+});

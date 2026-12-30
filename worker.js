@@ -46,7 +46,7 @@ export class HelpStore extends DurableObject {
     const { pathname, searchParams } = new URL(request.url), word = searchParams.get('word') || '';
     try {
       if (pathname === '/help/tips') return Response.json(await this.helper.tips(word));
-      const pic = await this.helper.outline(word);
+      const pic = await this.helper.outline(word, Number(searchParams.get('v') || 1));
       return new Response(pic, { headers: { 'content-type': pic[0] === 0x89 ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
     } catch (e) {
       if (!(e instanceof HelpError)) console.error(e);

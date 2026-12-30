@@ -115,8 +115,10 @@ input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--bl
 #word .tight .l { width: .55em; } #word .tight { font-size: 19px; gap: 3px; }
 .top { display: flex; align-items: center; }
 #round { font-size: 14px; font-weight: 500; white-space: nowrap; }
+#round.double::after { content: '×2'; margin-left: 5px; padding: 1px 6px; border-radius: 8px; background: var(--yellow); font-weight: 700; }
+.bonus { padding: 3px 14px; border-radius: 999px; background: var(--yellow); font-weight: 700; }
 #players { display: flex; gap: 4px; overflow-x: auto; padding: 0 8px 6px; scrollbar-width: none; }
-#players li { flex: 1 0 88px; max-width: 150px; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 6px; align-items: center; font-size: 13px; line-height: 1.25; border-radius: var(--r2); padding: 4px 6px; background: var(--soft); }
+#players li { position: relative; flex: 1 0 88px; max-width: 150px; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 6px; align-items: center; font-size: 13px; line-height: 1.25; border-radius: var(--r2); padding: 4px 6px; background: var(--soft); }
 #players .av { width: 30px; grid-row: 1 / span 2; }
 #players .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 #players .draws { background: var(--yellow); }
@@ -147,6 +149,14 @@ input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--bl
 #trace { opacity: .6; }
 #ideas { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); padding: 8px 16px 8px 34px; list-style: decimal; background: var(--yellow); border-radius: var(--r); font-weight: 500; font-size: 15px; pointer-events: none; }
 #floaters { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#floaters { container-type: size; z-index: 3; } /* above the answer, so a last-second guess still gets its confetti */
+#floaters i { position: absolute; top: 60%; width: 10px; height: 14px; border-radius: 3px; animation: burst 1.6s cubic-bezier(.2, .8, .5, 1) forwards; }
+@keyframes burst { 60% { opacity: 1; } to { transform: translate(var(--x), var(--y)) rotate(var(--turn)); opacity: 0; } }
+/* A reaction as the artist sees it: beside a name or in the chat line, never on the drawing. */
+.pop { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 6px; font-size: 22px; line-height: 1; animation: pop .25s ease-out; }
+.pop small { font-size: 13px; }
+#ticker .pop { background: var(--soft); padding: 2px 4px 2px 10px; }
+@keyframes pop { from { transform: translateY(-50%) scale(.3); } }
 #floaters span { position: absolute; bottom: 0; font-size: 34px; text-align: center; animation: up 2.4s ease-out forwards; }
 #floaters small { display: block; font-size: 13px; background: var(--ink); color: #fff; border-radius: 8px; padding: 1px 6px; }
 @keyframes up { to { transform: translateY(-260px) rotate(8deg); opacity: 0; } }
@@ -167,7 +177,22 @@ input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--bl
 .podium .av { width: 56px !important; margin: auto; }
 .podium i { display: grid; place-items: center; font: 26px var(--hand); background: var(--pink); margin-top: 4px; height: 34px; border-radius: 12px 14px 0 0; }
 .podium .first i { height: 66px; background: var(--yellow); } .podium .second i { height: 48px; }
-#ticker { display: none; min-height: 28px; padding: 3px 12px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--soft); }
+#gallery { width: 100%; }
+#gallery h3 { margin: 4px 0 6px; font-size: 16px; }
+#gallery ul { display: flex; gap: 10px; overflow-x: auto; padding: 4px; }
+#gallery li { flex: none; width: 132px; }
+#gallery li:first-child { margin-left: auto; } #gallery li:last-child { margin-right: auto; }
+#gallery button { display: block; width: 100%; padding: 0; font-size: 13px; line-height: 1.3; }
+#gallery img { display: block; width: 100%; aspect-ratio: 4 / 3; border: 2px solid var(--ink); border-radius: var(--r2); margin-bottom: 4px; background: #fff; }
+#gallery .best img { border-color: var(--yellow); outline: 2px solid var(--ink); }
+#gallery small { display: block; font-size: 13px; }
+#gallery b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#viewer { width: min(720px, calc(100% - 24px)); padding: 14px; border: 0; border-radius: var(--r); color: var(--ink); text-align: center; }
+#viewer::backdrop { background: rgb(42 20 54 / .6); }
+#viewer img { width: 100%; aspect-ratio: 4 / 3; border: 1.5px solid var(--line); border-radius: var(--r2); }
+#viewer p { margin: 8px 0 12px; font-weight: 500; } #viewer div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#viewer a { display: grid; place-items: center; text-decoration: none; }
+#ticker { display: none; position: relative; min-height: 28px; padding: 3px 12px; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--soft); }
 .drawing #ticker { display: block; }
 #tools { display: none; background: var(--paper); padding: 8px 12px max(10px, env(safe-area-inset-bottom)); overflow-y: auto; gap: 8px; align-content: start; grid-row: 5; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .drawing #tools { display: grid; }
@@ -190,6 +215,13 @@ input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--bl
 #menu .over { background: var(--yellow); }
 #menu [aria-checked=true] { background: var(--blue); color: #fff; }
 #menu [aria-checked=true].over { box-shadow: inset 0 0 0 3px var(--yellow); }
+#levels { position: fixed; z-index: 7; display: grid; gap: 4px; width: 236px; padding: 6px; background: var(--paper); border-radius: var(--r); box-shadow: 0 0 0 1.5px var(--ink), 0 10px 28px rgb(42 20 54 / .28); }
+#levels button { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; min-height: 48px; padding: 4px 10px; border-radius: var(--r2); text-align: left; font-weight: 500; line-height: 1.25; }
+#levels b { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--yellow); color: var(--ink); }
+#levels b:empty { background: none; border: 2px solid; }
+#levels small { display: block; font-size: 13px; font-weight: 400; }
+#levels [aria-checked=true] { background: var(--blue); color: #fff; }
+#levels #another { display: block; min-height: 44px; text-align: center; background: var(--soft); }
 .size { display: flex; align-items: center; gap: 10px; }
 .size i { width: 36px; height: 40px; flex: none; display: grid; place-items: center; }
 .size i::after { content: ''; width: var(--d); height: var(--d); border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--ink); }
@@ -222,11 +254,18 @@ input[type=range] { width: 100%; height: 44px; margin: 0; accent-color: var(--bl
 #votes button[aria-pressed=true] { background: var(--blue); color: #fff; opacity: 1; }
 .rated { white-space: pre; font-size: 22px; font-weight: 500; }
 #reacts { flex: 1 1 210px; display: flex; justify-content: space-around; }
+#reacts button:disabled { opacity: .3; }
 #reacts button { flex: 0 1 44px; height: 42px; font-size: 24px; padding: 0; }
 #votes button:active:not(:disabled), #reacts button:active { transform: scale(1.25); }
 #say { display: grid; grid-template-columns: 1fr 48px; gap: 8px; padding: 6px 10px 10px; }
 #say button { background: var(--blue); color: #fff; display: grid; place-items: center; border-radius: var(--r2); }
 #say svg { width: 26px; }
+/* The end of a game has more to show than a drawing does */
+@media (max-width: 899px) and (orientation: portrait) {
+  [data-phase=over] #game { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+  [data-phase=over] #stage { aspect-ratio: auto; height: 100%; }
+  [data-phase=over] #log { max-height: 56px; }
+}
 /* Keyboard open: the drawing and the guess box matter most */
 .kb #players, .kb #feel { display: none; }
 .kb #game > header { min-height: 46px; padding-block: 0; }

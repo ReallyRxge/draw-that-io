@@ -21,7 +21,7 @@ Then open http://localhost:3000. Devices on the same Wi-Fi can use your computer
 
 Each push to `main` then updates the game, which ends any game in progress. To try it on Cloudflare's engine locally, run `npx wrangler dev`. It may ask you to log in, because the AI help always runs on Cloudflare.
 
-The AI help uses Cloudflare's free daily allowance and keeps every answer, so each word is only asked about once. On the free plan it stops for the day when the allowance runs out and is never charged.
+The AI help uses Cloudflare's free daily allowance and keeps every answer, so each word is only asked about once, plus up to two more guidelines if someone asks for another. On the free plan it stops for the day when the allowance runs out and is never charged.
 
 ### Render
 
@@ -53,6 +53,8 @@ It runs anywhere that runs Node.js **and gives you a public web address or an op
 - `public/js/pieces.js`: works out the separate pieces of a drawing for the Select tool
 - `public/js/shapes.js`: the line, rectangle, circle and triangle tools
 - `public/js/menu.js`: the menu that opens when the Brush or Shape button is held
+- `public/js/music.js`: the background music, played by the page itself
+- `public/js/gallery.js`: the drawings shown at the end of a game
 - `public/js/words.js`: the word list, easy to add to
 - `help.js`: the artist's AI help (Cloudflare only). `public/js/guide.js` turns its picture into a dotted guideline
 - `npm test` runs the tests
