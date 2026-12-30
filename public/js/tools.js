@@ -2,6 +2,7 @@
 import { W, H, MIN_SIZE, MAX_SIZE, applyDraw } from './board.js';
 import { drawStroke } from './paint.js';
 import { SHAPES, shapePoints } from './shapes.js';
+import { setupMenu } from './menu.js';
 import { showNote, hideNote, hideTip } from './tips.js';
 
 const $ = id => document.getElementById(id);
@@ -25,6 +26,11 @@ const TOOLS = [
   ['redo', 'Redo', 'Ctrl+Y', 'Puts it back', '<path d="M16 5l5 5-5 5M21 10H10q-6 0-6 5t6 5h3"/>'],
   ['clear', 'Clear', '', 'Wipes the whole drawing', '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>'],
 ];
+// Tools that share a button. The button shows whichever was used last.
+const GROUPS = { brush: { name: 'Brush', more: 'Hold for more brushes', tools: ['pen', 'paint', 'marker', 'highlighter', 'crayon', 'spray'] }, shape: { name: 'Shape', more: 'Hold for more shapes', tools: SHAPES } };
+const BAR = ['brush', 'shape', 'eraser', 'fill', 'undo', 'redo', 'clear'];
+const toolFor = id => TOOLS.find(t => t[0] === id);
+const groupOf = id => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(id));
 const COLOUR_NAMES = new Map([
   ['#000000', 'Black'], ['#5b5b66', 'Dark grey'], ['#a9a9b3', 'Light grey'], ['#ffffff', 'White'],
   ['#5a3218', 'Dark brown'], ['#96592c', 'Brown'], ['#c98d5a', 'Tan'], ['#f4c9a0', 'Peach'],
@@ -39,6 +45,7 @@ const DONE = { undo: 'Undone', redo: 'Redone', clear: 'Drawing cleared' };
 
 export function setupTools({ board, painter, canDraw, send }) {
   const canvas = $('canvas'), stage = $('stage'), cursor = $('cursor');
+  const inGroup = { brush: 'pen', shape: 'line' };
   let tool = 'pen', before = 'pen', colour = '#000000', recent = [];
   // Each tool remembers its own size, so the eraser can stay big while the pen stays thin.
   const sizes = { pen: 26, paint: 45, marker: 45, highlighter: 60, crayon: 45, spray: 60, eraser: 62, shape: 26 };
@@ -149,12 +156,14 @@ export function setupTools({ board, painter, canDraw, send }) {
     Object.assign(cursor.style, { left: e.clientX - r.left + 'px', top: e.clientY - r.top + 'px', width: d + 'px', height: d + 'px' });
   }
 
-  function setTool(id) {
-    const [, name, , about] = TOOLS.find(t => t[0] === id);
+  function setTool(id, about = toolFor(id)[3]) {
+    const name = toolFor(id)[1];
+    menu.close();
     if (id === 'undo' || id === 'redo' || id === 'clear') return showNote(once(id) ? DONE[id] : `Nothing to ${id}`);
     if (id === 'picker' && tool !== 'picker') before = tool === 'eraser' ? 'pen' : tool;
     finish();
     tool = id;
+    if (groupOf(id)) inGroup[groupOf(id)] = id;
     showNote(name, about);
     draw();
   }
@@ -167,28 +176,49 @@ export function setupTools({ board, painter, canDraw, send }) {
   // Colours that are not in the palette are kept handy once they have been used.
   function used() {
     if (COLOURS.includes(colour) || recent[0] === colour) return;
-    recent = [colour, ...recent.filter(c => c !== colour)].slice(0, 5);
+    recent = [colour, ...recent.filter(c => c !== colour)].slice(0, 4);
     draw();
   }
 
-  $('brushes').innerHTML = TOOLS.map(([id, name, key, about, d]) => `<button type="button" data-tool="${id}" data-tip="${name}" data-about="${about}" data-key="${key}" aria-label="${name}">${svg(d)}</button>`).join('');
+  const face = id => svg(toolFor(id)[4]);
+  const button = id => { const [, name, key, about] = toolFor(id); return `type="button" data-tool="${id}" data-tip="${name}" data-about="${about}" data-key="${key}"`; };
+  $('brushes').innerHTML = BAR.map(id => (GROUPS[id]
+    ? `<button type="button" data-group="${id}" data-name="${GROUPS[id].name}" data-about="${GROUPS[id].more}" aria-haspopup="menu" aria-expanded="false"><i></i><span>${GROUPS[id].name}</span></button>`
+    : `<button ${button(id)}><i>${face(id)}</i><span>${toolFor(id)[1]}</span></button>`)).join('');
+  const menu = setupMenu({
+    bar: $('brushes'),
+    items: g => { hideNote(); return GROUPS[g].tools.map(id => `<button type="button" role="menuitemradio" data-tool="${id}">${face(id)}<span>${toolFor(id)[1]}</span></button>`).join(''); },
+    current: g => inGroup[g],
+    tap: g => { if (groupOf(tool) === g) return true; setTool(inGroup[g], GROUPS[g].more); },
+    choose: id => setTool(id),
+  });
   const swatch = c => `<button type="button" class="sw" data-c="${c}" style="--c:${c}" data-tip="${COLOUR_NAMES.get(c) || 'Your own colour'}" aria-label="${COLOUR_NAMES.get(c) || `Colour ${c}`}"></button>`;
-  $('colours').innerHTML = COLOURS.map(swatch).join('');
-  $('brushes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.tool); });
-  $('tools').addEventListener('click', e => { const b = e.target.closest('.sw'); if (b) setColour(b.dataset.c); });
+  $('colours').insertAdjacentHTML('afterbegin', COLOURS.map(swatch).join(''));
+  $('recents').insertAdjacentHTML('beforebegin', `<button ${button('picker')} aria-label="Colour picker">${face('picker')}</button>`);
+  $('tools').addEventListener('click', e => {
+    const b = e.target.closest('.sw, [data-tool]');
+    if (b) b.dataset.tool ? setTool(b.dataset.tool) : setColour(b.dataset.c);
+  });
   $('custom').addEventListener('input', e => setColour(e.target.value));
   $('size').addEventListener('input', e => { if (paints()) sizes[sized()] = +e.target.value; draw(); });
 
   function draw() {
-    for (const b of $('brushes').children) if (!['undo', 'redo', 'clear'].includes(b.dataset.tool)) b.setAttribute('aria-pressed', b.dataset.tool === tool);
+    for (const b of $('tools').querySelectorAll('[data-tool]')) if (!DONE[b.dataset.tool]) b.setAttribute('aria-pressed', b.dataset.tool === tool);
+    for (const b of $('brushes').querySelectorAll('[data-group]')) {
+      const g = b.dataset.group, now = inGroup[g], name = toolFor(now)[1];
+      b.setAttribute('aria-pressed', groupOf(tool) === g);
+      b.setAttribute('aria-label', `${GROUPS[g].name}: ${name}`);
+      b.dataset.tip = name;
+      if (b.dataset.now !== now) { b.firstElementChild.innerHTML = face(now); b.dataset.now = now; }
+    }
     const box = $('recents');
     if (box.dataset.r !== recent.join()) { box.innerHTML = recent.map(swatch).join(''); box.dataset.r = recent.join(); }
-    for (const b of document.querySelectorAll('.sw')) b.setAttribute('aria-pressed', b.dataset.c === colour && tool !== 'eraser');
+    for (const b of $('tools').querySelectorAll('.sw')) b.setAttribute('aria-pressed', b.dataset.c === colour && tool !== 'eraser');
     $('custom').value = colour;
     $('size').disabled = !paints();
     if (paints()) $('size').value = sizes[sized()];
     const dot = document.querySelector('.size i').style;
-    dot.setProperty('--d', (paints() ? Math.max(3, width() * 42 / MAX_SIZE) : 20) + 'px');
+    dot.setProperty('--d', (paints() ? Math.max(3, width() * 34 / MAX_SIZE) : 20) + 'px');
     dot.setProperty('--c', tool === 'eraser' ? '#fff' : colour);
     document.body.classList.toggle('picking', tool === 'picker');
   }
@@ -202,5 +232,5 @@ export function setupTools({ board, painter, canDraw, send }) {
     if (t) setTool(t[0]);
   });
   draw();
-  return { stop: () => { clearInterval(timer); dropShape(); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
+  return { stop: () => { clearInterval(timer); dropShape(); menu.close(); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
 }

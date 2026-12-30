@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A drawing and guessing party game like Pictionary or charades on paper. One player draws a word with pens, brushes, crayon, spray, paint bucket and eraser while the others race to guess it. Bright pink page with a big white sheet of paper. Works on phones and computers.">
 <meta name="description" content="Draw it badly while your friends guess what it is.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f79ac0">
+<meta name="theme-color" content="#ffc4da">
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Darumadrop+One&family=Lexend:wght@400;500;700&display=swap">
@@ -65,7 +65,7 @@
     <div id="modes" role="group" aria-label="Game mode"></div>
     <p id="modeAbout"></p>
     <h2>Rules</h2>
-    <label>Words to choose from <output id="choicesOut"></output><input type="range" id="choices" min="3" max="5"></label>
+    <label>Word choices <output id="choicesOut"></output><input type="range" id="choices" min="3" max="5"></label>
     <label>Rounds <output id="roundsOut"></output><input type="range" id="rounds" min="1" max="10"></label>
     <label>Drawing time <output id="timeOut"></output><input type="range" id="time" min="30" max="180" step="10"></label>
     <label>Letter hints <output id="hintsOut"></output><input type="range" id="hints" min="0" max="5"></label>
@@ -99,9 +99,8 @@
   <div id="ticker" aria-hidden="true"></div>
   <section id="tools" aria-label="Drawing tools">
     <div id="brushes" role="toolbar" aria-label="Tools"></div>
-    <div class="size"><i></i><input type="range" id="size" min="0" max="100" aria-label="Brush size" data-tip="Brush size" data-about="Or press [ and ]"><span id="tally" data-tip="Likes and dislikes" data-about="What the others think of your drawing"></span></div>
-    <div id="colours" role="group" aria-label="Colours"></div>
-    <div id="recent"><label id="mix" data-tip="Mix a colour" data-about="Choose any colour you like"><input type="color" id="custom" value="#e5322d"><span>Mix<span class="wide"> a colour</span></span></label><div id="recents"></div><button type="button" id="help" data-tip="AI help" data-about="A guideline to trace and three ideas. Only you see it" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8zM19 3v4M17 5h4M19 16v4M17 18h4"/></svg><span>AI help</span></button></div>
+    <div class="size"><i></i><input type="range" id="size" min="0" max="100" aria-label="Brush size" data-tip="Brush size" data-about="Or press [ and ]"><span id="tally" data-tip="Likes and dislikes" data-about="What the others think of your drawing"></span><button type="button" id="help" data-tip="AI help" data-about="A guideline to trace and three ideas. Only you see it" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4l1.8 5.2L17 11l-5.2 1.8L10 18l-1.8-5.2L3 11l5.2-1.8zM19 3v4M17 5h4M19 16v4M17 18h4"/></svg><span>AI help</span></button></div>
+    <div id="colours" role="group" aria-label="Colours"><label id="mix" class="own" data-tip="Mix a colour" data-about="Choose any colour you like"><input type="color" id="custom" value="#e5322d" aria-label="Mix a colour"></label><div id="recents"></div></div>
   </section>
   <section id="talk">
     <ol id="log" aria-live="polite"></ol>
@@ -116,6 +115,7 @@
   </section>
 </main>
 
+<div id="menu" role="menu" hidden></div>
 <div id="tip" aria-hidden="true" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="js/app.js"></script>

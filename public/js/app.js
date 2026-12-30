@@ -235,7 +235,7 @@ function renderLobby(changed) {
 function labels() {
   $('choicesOut').textContent = $('choices').value;
   $('roundsOut').textContent = $('rounds').value;
-  $('timeOut').textContent = $('time').value + ' seconds';
+  $('timeOut').textContent = $('time').value + ' sec';
   $('hintsOut').textContent = +$('hints').value ? 'up to ' + $('hints').value : 'none';
   const n = state.settings.customCount;
   $('wordsOut').textContent = n ? `${n} added` : '';
@@ -295,7 +295,7 @@ function renderVotes() {
     b.disabled = v.mine !== 0; // one vote each per drawing
     b.lastElementChild.textContent = n || '';
   }
-  $('tally').textContent = `👍 ${v.up}  👎 ${v.down}`;
+  $('tally').textContent = v.up + v.down ? `👍 ${v.up}  👎 ${v.down}` : '';
 }
 
 function renderCover() {
