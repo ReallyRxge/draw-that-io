@@ -13,8 +13,7 @@ function seeded(a) {
 }
 
 /** Walk the smoothed line from point number `from`, calling cb(x, y, speed) at even steps. */
-function walk(p, from, done, step, cb) {
-  const n = p.length / 2;
+function walk(p, from, done, step, cb, n = p.length / 2) {
   if (from === 0) { cb(p[0], p[1], 0); from = 1; }
   for (let i = from; i < n; i++) {
     const cx = p[2 * i - 2], cy = p[2 * i - 1], x = p[2 * i], y = p[2 * i + 1];
@@ -37,7 +36,7 @@ function walk(p, from, done, step, cb) {
 const dot = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
 
 /** Draw part of a stroke. `st` carries brush state between parts. */
-function drawStroke(ctx, op, from, done, st) {
+export function drawStroke(ctx, op, from, done, st) {
   const { b, w, p } = op;
   ctx.save();
   ctx.fillStyle = ctx.strokeStyle = b === 'eraser' ? '#ffffff' : op.c;
@@ -47,11 +46,19 @@ function drawStroke(ctx, op, from, done, st) {
   if (b === 'pen' || b === 'eraser' || b === 'highlighter') {
     if (b === 'highlighter') { ctx.globalAlpha = 0.4; ctx.globalCompositeOperation = 'multiply'; }
     ctx.lineWidth = w;
-    if (p.length === 2) { if (from === 0) dot(ctx, p[0], p[1], w / 2); } else {
+    const line = (first, last, end) => {
       ctx.beginPath();
       ctx.moveTo(st.x ?? p[0], st.y ?? p[1]);
-      walk(p, from, done, 4, (x, y) => { ctx.lineTo(x, y); st.x = x; st.y = y; });
+      walk(p, first, end, 4, (x, y) => { ctx.lineTo(x, y); st.x = x; st.y = y; }, last);
       ctx.stroke();
+    };
+    const n = p.length / 2;
+    if (n === 1 || (from === 0 && b !== 'highlighter')) { if (from === 0) dot(ctx, p[0], p[1], w / 2); }
+    if (b === 'highlighter') { if (n > 1) line(0, n, true); } else {
+      // One piece per point. Points arrive in different-sized batches on different screens, and
+      // joining each batch into one line would shade the edges differently on each.
+      for (let i = Math.max(1, from); i < n; i++) line(i, i + 1, false);
+      if (done && n > 1) line(n, n, true);
     }
   } else if (b === 'paint') {
     // Slow strokes load up with paint, fast ones thin out.
