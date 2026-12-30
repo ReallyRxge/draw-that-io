@@ -1,0 +1,15 @@
+# Settings for hosting the game free on Render.
+services:
+  - type: web
+    name: draw-that-io
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

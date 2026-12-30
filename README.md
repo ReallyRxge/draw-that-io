@@ -13,7 +13,9 @@ Then open http://localhost:3000. Devices on the same Wi-Fi can use your computer
 
 ## Put it online
 
-It runs anywhere that runs Node.js **and gives you a public web address or an open port**. It must support WebSockets.
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/ReallyRxge/draw-that-io) for free. The settings are in `render.yaml`.
+
+Or use another host. It runs anywhere that runs Node.js **and gives you a public web address or an open port**. It must support WebSockets.
 
 - Build command: `npm install`. Start command: `npm start`.
 - Port: it uses the `PORT` (or `SERVER_PORT`) the host sets, otherwise 3000.
