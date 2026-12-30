@@ -1,0 +1,18 @@
+{
+  "name": "wonky",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A draw-and-guess party game for friends, on phones and computers",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-timeout=15000 test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}
