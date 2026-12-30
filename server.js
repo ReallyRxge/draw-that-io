@@ -124,7 +124,9 @@ export function createServer() {
   return { server, wss, rooms };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+export function start() {
   const port = process.env.PORT || process.env.SERVER_PORT || 3000;
-  createServer().server.listen(port, '0.0.0.0', () => console.log(`Wonky is running: http://localhost:${port}`));
+  createServer().server.listen(port, '0.0.0.0', () => console.log(`Wonky is running on port ${port}`));
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) start();

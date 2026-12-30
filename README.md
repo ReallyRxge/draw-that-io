@@ -15,7 +15,17 @@ Then open http://localhost:3000. Devices on the same Wi-Fi can use your computer
 
 [Deploy to Render](https://render.com/deploy?repo=https://github.com/ReallyRxge/draw-that-io) for free. The settings are in `render.yaml`.
 
-Or use another host. It runs anywhere that runs Node.js **and gives you a public web address or an open port**. It must support WebSockets.
+### Wispbyte (free, no card)
+
+1. Create a free **Node.js** server at https://wispbyte.com/client.
+2. Import this repo from GitHub, or upload its files so that `index.js` is at the top level.
+3. Leave the startup file as `index.js` and start the server. It installs what it needs.
+4. The game is at `http://` followed by the server's **Address**, shown in Console under Server info.
+5. Log in to Wispbyte at least every 14 days, or the free server may be stopped.
+
+### Anywhere else
+
+It runs anywhere that runs Node.js **and gives you a public web address or an open port**. It must support WebSockets.
 
 - Build command: `npm install`. Start command: `npm start`.
 - Port: it uses the `PORT` (or `SERVER_PORT`) the host sets, otherwise 3000.
