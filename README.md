@@ -50,6 +50,7 @@ It runs anywhere that runs Node.js **and gives you a public web address or an op
 - `server.js` runs it on Node.js, `worker.js` runs it on Cloudflare
 - `public/js/engine.js`: all the rules, shared by the server and the practice mode
 - `public/js/board.js`, `paint.js`: the drawing, and how each brush looks
+- `public/js/shapes.js`: the line, rectangle, circle and triangle tools
 - `public/js/words.js`: the word list, easy to add to
 - `help.js`: the artist's AI help (Cloudflare only). `public/js/guide.js` turns its picture into a dotted guideline
 - `npm test` runs the tests

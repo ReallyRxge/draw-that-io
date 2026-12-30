@@ -1,5 +1,7 @@
 // The drawer's side: brushes, colours, size, and turning finger or mouse movement into drawing messages.
 import { W, H, MIN_SIZE, MAX_SIZE, applyDraw } from './board.js';
+import { drawStroke } from './paint.js';
+import { SHAPES, shapePoints } from './shapes.js';
 import { showNote, hideNote, hideTip } from './tips.js';
 
 const $ = id => document.getElementById(id);
@@ -14,6 +16,10 @@ const TOOLS = [
   ['spray', 'Spray', 'S', 'Scattered dots', '<path d="M8 21V11q0-3 4-3t4 3v10zM10 8V5h4v3M6 3h.1M3 5h.1M6 7h.1M3 2h.1"/>'],
   ['eraser', 'Eraser', 'E', 'Rubs out your drawing', '<path d="M8 20l-5-5L14 4l7 7-9 9zM9 9l7 7M8 20h13"/>'],
   ['fill', 'Fill', 'F', 'Fills a closed shape', '<path d="M4 12l8-8 8 8-8 8zM12 4L9 1M4 12h16M21 16q3 5 0 5t0-5"/>'],
+  ['line', 'Line', 'L', 'Drag to draw a straight line', '<path d="M5 19L19 5M5 19h.1M19 5h.1"/>'],
+  ['rect', 'Rectangle', 'R', 'Drag out a box', '<path d="M4 6h16v12H4z"/>'],
+  ['oval', 'Circle', 'O', 'Drag out a circle or oval', '<circle cx="12" cy="12" r="8"/>'],
+  ['triangle', 'Triangle', 'T', 'Drag out a triangle', '<path d="M12 5l9 14H3z"/>'],
   ['picker', 'Colour picker', 'I', 'Copies a colour from the drawing', '<path d="M4 20l1-4 8-8 3 3-8 8zM12 7l5 5M15 9l3-5 2 2-4 4"/>'],
   ['undo', 'Undo', 'Ctrl+Z', 'Takes back the last thing', '<path d="M8 5L3 10l5 5M3 10h11q6 0 6 5t-6 5h-3"/>'],
   ['redo', 'Redo', 'Ctrl+Y', 'Puts it back', '<path d="M16 5l5 5-5 5M21 10H10q-6 0-6 5t6 5h3"/>'],
@@ -35,11 +41,13 @@ export function setupTools({ board, painter, canDraw, send }) {
   const canvas = $('canvas'), stage = $('stage'), cursor = $('cursor');
   let tool = 'pen', before = 'pen', colour = '#000000', recent = [];
   // Each tool remembers its own size, so the eraser can stay big while the pen stays thin.
-  const sizes = { pen: 26, paint: 45, marker: 45, highlighter: 60, crayon: 45, spray: 60, eraser: 62 };
+  const sizes = { pen: 26, paint: 45, marker: 45, highlighter: 60, crayon: 45, spray: 60, eraser: 62, shape: 26 };
   let stroke = null, batch = [], timer;
 
-  const paints = () => tool in sizes;
-  const width = () => Math.round(MIN_SIZE + (MAX_SIZE - MIN_SIZE) * (sizes[tool] / 100) ** 2);
+  const isShape = () => SHAPES.includes(tool), sized = () => (isShape() ? 'shape' : tool);
+  const paints = () => sized() in sizes;
+  const width = () => Math.round(MIN_SIZE + (MAX_SIZE - MIN_SIZE) * (sizes[sized()] / 100) ** 2);
+  const preview = $('preview').getContext('2d');
 
   function act(m) {
     const clean = applyDraw(board(), m);
@@ -51,8 +59,30 @@ export function setupTools({ board, painter, canDraw, send }) {
     if (batch.length) send({ t: 'd', k: 'pts', p: batch });
     batch = [];
   }
+  // A shape is only a preview until it is let go. Then it goes to everyone as one pen stroke.
+  function showShape(e) {
+    const [x, y] = where(e).map((v, i) => Math.min(i ? H : W, Math.max(0, v)));
+    stroke.p = Math.hypot(x - stroke.x, y - stroke.y) < 6 ? null : shapePoints(tool, stroke.x, stroke.y, x, y, e.shiftKey);
+    preview.clearRect(0, 0, W, H);
+    if (stroke.p) drawStroke(preview, { b: 'pen', c: colour, w: width(), p: stroke.p }, 0, true, {});
+  }
+  function dropShape() {
+    if (stroke?.shape) stroke = null;
+    preview.clearRect(0, 0, W, H);
+  }
+  function finishShape() {
+    const p = stroke.p;
+    dropShape();
+    if (!p || !canDraw()) return;
+    for (const m of [{ k: 'start', b: 'pen', c: colour, w: width(), x: p[0], y: p[1] }, { k: 'pts', p: p.slice(2) }, { k: 'end' }]) {
+      const clean = act(m);
+      if (!clean) return;
+      send({ t: 'd', ...clean });
+    }
+  }
   function finish() {
     if (!stroke) return;
+    if (stroke.shape) return finishShape();
     clearInterval(timer);
     flush();
     if (act({ k: 'end' })) send({ t: 'd', k: 'end' });
@@ -76,6 +106,12 @@ export function setupTools({ board, painter, canDraw, send }) {
     const [x, y] = where(e);
     if (tool === 'picker') { setColour(painter.colourAt(x, y)); return setTool(before); }
     if (tool === 'fill') { used(); return once('fill', { c: colour, x, y }); }
+    if (isShape()) {
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer has already gone */ }
+      used();
+      stroke = { id: e.pointerId, x, y, shape: true };
+      return;
+    }
     const m = act({ k: 'start', b: tool, c: colour, w: width(), x, y });
     if (!m) return;
     try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer has already gone */ }
@@ -88,6 +124,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     if (e.pointerType === 'mouse') showCursor(e);
     if (!stroke || e.pointerId !== stroke.id) return;
     if (!canDraw()) return finish();
+    if (stroke.shape) return showShape(e);
     const steps = e.getCoalescedEvents?.() || [], p = [];
     for (const s of steps.length ? steps : [e]) {
       const [x, y] = where(s);
@@ -98,6 +135,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     const m = p.length && act({ k: 'pts', p });
     if (m) batch.push(...m.p);
   });
+  canvas.addEventListener('pointercancel', e => { if (stroke?.id === e.pointerId) dropShape(); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, e => { if (stroke?.id === e.pointerId) finish(); });
   canvas.addEventListener('pointerleave', () => { cursor.style.display = 'none'; });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -139,7 +177,7 @@ export function setupTools({ board, painter, canDraw, send }) {
   $('brushes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.tool); });
   $('tools').addEventListener('click', e => { const b = e.target.closest('.sw'); if (b) setColour(b.dataset.c); });
   $('custom').addEventListener('input', e => setColour(e.target.value));
-  $('size').addEventListener('input', e => { if (paints()) sizes[tool] = +e.target.value; draw(); });
+  $('size').addEventListener('input', e => { if (paints()) sizes[sized()] = +e.target.value; draw(); });
 
   function draw() {
     for (const b of $('brushes').children) if (!['undo', 'redo', 'clear'].includes(b.dataset.tool)) b.setAttribute('aria-pressed', b.dataset.tool === tool);
@@ -148,7 +186,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     for (const b of document.querySelectorAll('.sw')) b.setAttribute('aria-pressed', b.dataset.c === colour && tool !== 'eraser');
     $('custom').value = colour;
     $('size').disabled = !paints();
-    if (paints()) $('size').value = sizes[tool];
+    if (paints()) $('size').value = sizes[sized()];
     const dot = document.querySelector('.size i').style;
     dot.setProperty('--d', (paints() ? Math.max(3, width() * 42 / MAX_SIZE) : 20) + 'px');
     dot.setProperty('--c', tool === 'eraser' ? '#fff' : colour);
@@ -159,10 +197,10 @@ export function setupTools({ board, painter, canDraw, send }) {
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); return setTool(k === 'y' || e.shiftKey ? 'redo' : 'undo'); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if ((k === '[' || k === ']') && paints()) { sizes[tool] = Math.min(100, Math.max(0, sizes[tool] + (k === ']' ? 6 : -6))); return draw(); }
+    if ((k === '[' || k === ']') && paints()) { sizes[sized()] = Math.min(100, Math.max(0, sizes[sized()] + (k === ']' ? 6 : -6))); return draw(); }
     const t = TOOLS.find(t => t[2].toLowerCase() === k);
     if (t) setTool(t[0]);
   });
   draw();
-  return { stop: () => { clearInterval(timer); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
+  return { stop: () => { clearInterval(timer); dropShape(); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
 }
