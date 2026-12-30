@@ -21,7 +21,7 @@ const DOODLES = {
   rainbow: [...[R, O, Y, G, B].map((c, i) => oval(c, 42, 600, 680, 420 - i * 41, 420 - i * 41, Math.PI, Math.PI * 2)), oval(GR, 60, 190, 700, 60, 30), oval(GR, 60, 1010, 700, 60, 30)],
 };
 const DECOYS = ['potato', 'your nan', 'a boat?', 'cheese', 'is it a dog', 'wheel', 'volcano', 'hat', 'big ben', 'dinosaur', 'sausage', 'aeroplane', 'a very sad horse'];
-const BOTS = [['Biscuit', [2, 1, 3]], ['Pickle', [4, 3, 1]], ['Gravy', [6, 5, 5]]];
+const BOTS = [['Biscuit', { c: '#ff8f6b', f: 2 }], ['Pickle', { c: '#c9a2ff', f: 12 }], ['Gravy', { c: '#ffffff', f: 4 }]];
 
 export function startSolo({ name, avatar, onMessage }) {
   let me, stopped = false, turn = 0;

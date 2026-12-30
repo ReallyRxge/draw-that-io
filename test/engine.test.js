@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, distance, normalise, parseWords, CHOOSE_MS, REVEAL_MS, GRACE_MS } from '../public/js/engine.js';
 import { applyDraw, newBoard } from '../public/js/board.js';
-import { WORDS } from '../public/js/words.js';
+import { WORDS, MODES, wordsFor } from '../public/js/words.js';
 
 function fakeClock() {
   let now = 0, id = 0;
@@ -26,7 +26,7 @@ function fakeClock() {
 function setup(n = 3, opts = {}) {
   const clock = fakeClock(), inbox = {};
   const game = new Game({ code: 'TEST', clock, send: (id, m) => (inbox[id] ??= []).push(structuredClone(m)), picker: () => ['ice cream', 'dog', 'elephant'], ...opts });
-  const ids = Array.from({ length: n }, (_, i) => game.join({ name: 'P' + i, avatar: [1, 2, 3], token: 't' + i }).player.id);
+  const ids = Array.from({ length: n }, (_, i) => game.join({ name: 'P' + i, avatar: { c: '#ff0000', f: 3 }, token: 't' + i }).player.id);
   const last = (id, t) => inbox[id].filter(m => m.t === t).at(-1);
   return { game, clock, inbox, ids, last };
 }
@@ -145,7 +145,7 @@ test('someone joining mid-game gets a turn in that round', () => {
 
 test('custom words are used, hidden from guests, and repeats are avoided', () => {
   const { game, ids, last } = setup(2, { picker: null });
-  game.handle(ids[0], { t: 'settings', words: 'Daves van, daves van\n Nan, The Pub', customOnly: true });
+  game.handle(ids[0], { t: 'settings', words: 'Daves van, daves van\n Nan, The Pub', mode: 'custom' });
   assert.equal(game.customWords.length, 3);
   assert.equal(last(ids[1], 'state').settings.words, undefined);
   game.handle(ids[0], { t: 'start' });
@@ -174,6 +174,40 @@ test('board: undo, redo, undoable clear, and rejects rubbish', () => {
 test('helpers and word list are sound', () => {
   assert.equal(distance('kitten', 'sitting'), 3); assert.equal(normalise(' Café-Crème '), 'cafecreme');
   assert.deepEqual(parseWords('a,,A, b'), ['a', 'b']);
-  const all = Object.values(WORDS).flat();
-  assert.equal(new Set(all).size, all.length); assert.ok(all.length > 400);
+  for (const [pack, words] of Object.entries(WORDS)) {
+    const keys = words.map(normalise), twice = words.filter((w, i) => keys.indexOf(keys[i]) !== i);
+    assert.deepEqual(twice, [], pack);
+    assert.ok(words.length > 80 && words.every(w => w.length <= 40 && normalise(w)), pack);
+  }
+  assert.ok(wordsFor('everything').length > 1000);
+});
+
+test('the host picks the mode and how many words to choose from', () => {
+  const { game, ids } = setup(2, { picker: null });
+  for (const { id } of MODES.filter(m => m.id !== 'custom')) for (const choices of [3, 4, 5]) {
+    game.handle(ids[0], { t: 'settings', mode: id, choices });
+    game.handle(ids[0], { t: 'start' });
+    assert.equal(new Set(game.choices).size, choices);
+    assert.ok(game.choices.every(w => wordsFor(id).includes(w)), id);
+    game.gameOver(); game.handle(ids[0], { t: 'again' });
+  }
+  game.handle(ids[0], { t: 'settings', mode: 'nonsense', choices: 50 });
+  assert.equal(game.settings.mode, 'actions'); assert.equal(game.settings.choices, 5);
+});
+
+test('your own words mix into other modes, and "my words" needs enough of them', () => {
+  const { game, ids, last } = setup(2, { picker: null });
+  game.handle(ids[0], { t: 'settings', mode: 'food', words: 'Daves van', choices: 4 });
+  game.handle(ids[0], { t: 'start' });
+  assert.equal(game.choices.length, 4); assert.ok(game.choices.includes('Daves van'));
+  game.gameOver(); game.handle(ids[0], { t: 'again' });
+  game.handle(ids[0], { t: 'settings', mode: 'custom' }); game.handle(ids[0], { t: 'start' });
+  assert.equal(game.phase, 'lobby'); assert.match(last(ids[0], 'error').msg, /at least 4/);
+});
+
+test('faces keep a valid colour and reject anything else', () => {
+  const { game } = setup(1);
+  const look = avatar => game.join({ name: 'x', avatar }).player.avatar;
+  assert.deepEqual(look({ c: '#12abEF', f: 5 }), { c: '#12abEF', f: 5 });
+  for (const bad of [null, [1, 2, 3], { c: '"><script>', f: 'x' }]) assert.deepEqual(look(bad), { c: '#ffd93b', f: 0 });
 });

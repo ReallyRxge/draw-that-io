@@ -1,12 +1,12 @@
 // The rules of the game. No network or browser code here: it is given a way to send
 // messages and a clock, so the server, the solo mode and the tests all run the same rules.
 import { applyDraw, newBoard } from './board.js';
-import { WORDS } from './words.js';
+import { MODES, wordsFor } from './words.js';
 
 export const MAX_PLAYERS = 12;
 export const REACTIONS = ['😂', '🔥', '👏', '😍', '🤔', '💀'];
 export const CHOOSE_MS = 15000, REVEAL_MS = 6000, GRACE_MS = 20000, LOBBY_KEEP_MS = 300000;
-export const DEFAULTS = { rounds: 3, time: 80, hints: 2, customOnly: false };
+export const DEFAULTS = { rounds: 3, time: 80, hints: 2, choices: 3, mode: 'everything' };
 
 const realClock = { now: () => Date.now(), setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: id => clearTimeout(id) };
 
@@ -25,6 +25,7 @@ export function distance(a, b) {
 const isClose = (guess, word) => word.length > 2 && distance(guess, word) <= (word.length >= 8 ? 2 : 1);
 const isLetter = c => /[\p{L}\p{N}]/u.test(c);
 const cleanText = (s, max) => (typeof s === 'string' ? s : '').replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+const cleanFace = a => ({ c: typeof a?.c === 'string' && /^#[0-9a-f]{6}$/i.test(a.c) ? a.c : '#ffd93b', f: int(a?.f, 0, 99, 0) });
 const int = (v, min, max, fallback) => (Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback);
 
 export function parseWords(text) {
@@ -84,9 +85,8 @@ export class Game {
     const base = cleanText(name, 16) || 'Player';
     let unique = base;
     for (let n = 2; this.players.some(p => p.name.toLowerCase() === unique.toLowerCase()); n++) unique = `${base} ${n}`;
-    const a = Array.isArray(avatar) ? avatar : [];
     const p = {
-      id: 'p' + this.nextId++, token, name: unique, avatar: [0, 1, 2].map(i => int(a[i], 0, 7, 0)),
+      id: 'p' + this.nextId++, token, name: unique, avatar: cleanFace(avatar),
       score: 0, gain: 0, guessed: false, connected: true, away: false, host: !this.players.length, grace: null, talk: [],
     };
     this.players.push(p);
@@ -163,7 +163,8 @@ export class Game {
   // ---- turns --------------------------------------------------------------
   start() {
     if (this.online.length < 2) return 'You need at least two players.';
-    if (this.settings.customOnly && this.customWords.length < 3) return 'Add at least three custom words, or turn off "only my words".';
+    const { mode, choices } = this.settings;
+    if (mode === 'custom' && this.customWords.length < choices) return `Add at least ${choices} of your own words, or pick another mode.`;
     for (const p of this.players) p.score = p.gain = 0;
     this.used.clear();
     this.drawn.clear();
@@ -203,11 +204,10 @@ export class Game {
       return pool[Math.floor(this.rng() * pool.length)];
     };
     const picks = [];
-    for (const level of ['easy', 'medium', 'hard']) {
-      // The host's words fill the first slot of each choice, so in-jokes keep turning up.
-      const custom = this.customWords.length && (this.settings.customOnly || level === 'easy');
-      picks.push(take(custom ? this.customWords : WORDS[level]));
-    }
+    const { mode, choices } = this.settings, pack = mode === 'custom' ? this.customWords : wordsFor(mode);
+    // In other modes one choice comes from the host's own words, so in-jokes keep turning up.
+    if (mode !== 'custom' && this.customWords.length) picks.push(take(this.customWords));
+    while (picks.length < choices) picks.push(take(pack));
     return picks;
   }
 
@@ -304,7 +304,8 @@ export class Game {
         s.rounds = int(m.rounds, 1, 10, s.rounds);
         s.time = int(m.time, 30, 180, s.time);
         s.hints = int(m.hints, 0, 5, s.hints);
-        if (typeof m.customOnly === 'boolean') s.customOnly = m.customOnly;
+        s.choices = int(m.choices, 3, 5, s.choices);
+        if (MODES.some(o => o.id === m.mode)) s.mode = m.mode;
         if (typeof m.words === 'string') this.customWords = parseWords(m.words);
         return this.broadcastState();
       }

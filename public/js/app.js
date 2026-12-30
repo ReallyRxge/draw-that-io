@@ -4,7 +4,8 @@ import { REACTIONS } from './engine.js';
 import { connect } from './net.js';
 import { startSolo } from './solo.js';
 import { setupTools } from './tools.js';
-import { face, randomFace } from './face.js';
+import { face, savedFace, FACE_COLOURS, FACE_COUNT } from './face.js';
+import { MODES } from './words.js';
 import { play, setMuted } from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -31,13 +32,27 @@ const tools = setupTools({ board: () => board, painter, canDraw: amDrawing, send
 // ---- home -----------------------------------------------------------------
 const invited = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const soloOnly = !!document.querySelector('meta[name=wonky-solo]');
-let myFace = store.get('face') || randomFace();
+let myFace = savedFace(store.get('face'));
 if (soloOnly) body.dataset.solo = '';
 if (invited) { body.dataset.invited = ''; $('joinInvite').hidden = false; $('joinInvite').textContent = `Join room ${invited}`; }
 $('name').value = store.get('name') || '';
-const showFace = () => $('face').replaceChildren(face(myFace));
-showFace();
-$('face').onclick = () => { myFace = randomFace(); store.set('face', myFace); showFace(); };
+$('faceColours').innerHTML = FACE_COLOURS.map(c => `<button type="button" class="sw" data-face="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')
+  + '<label class="sw own" title="Any colour you like"><input type="color" id="ownColour" aria-label="Choose any colour"></label>';
+function changeFace(change) {
+  myFace = { ...myFace, ...change };
+  store.set('face', myFace);
+  $('face').replaceChildren(face(myFace));
+  for (const b of $('faceColours').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.face === myFace.c);
+  const own = $('ownColour').parentElement, isOwn = !FACE_COLOURS.includes(myFace.c);
+  own.setAttribute('aria-pressed', isOwn);
+  if (isOwn) own.style.setProperty('--c', myFace.c);
+  $('ownColour').value = myFace.c;
+}
+changeFace({});
+$('prevFace').onclick = () => changeFace({ f: (myFace.f + FACE_COUNT - 1) % FACE_COUNT });
+$('nextFace').onclick = () => changeFace({ f: (myFace.f + 1) % FACE_COUNT });
+$('faceColours').addEventListener('click', e => { const b = e.target.closest('button'); if (b) changeFace({ c: b.dataset.face }); });
+$('ownColour').addEventListener('input', e => changeFace({ c: e.target.value }));
 
 function hello() {
   const name = $('name').value.trim();
@@ -185,12 +200,16 @@ function renderLobby(changed) {
     !p.connected && el('small', {}, 'reconnecting'),
     host && !solo && p.id !== s.you ? Object.assign(el('button', {}, 'Remove'), { ariaLabel: 'Remove ' + p.name }) : null)));
   if (host && !solo) [...$('lobbyPlayers').children].forEach((li, i) => { const b = li.querySelector('button'); if (b) b.dataset.kick = s.players[i].id; });
-  for (const k of ['rounds', 'time', 'hints']) {
+  for (const b of $('modes').children) {
+    b.disabled = !host;
+    b.setAttribute('aria-pressed', b.dataset.mode === s.settings.mode);
+  }
+  $('modeAbout').textContent = MODES.find(m => m.id === s.settings.mode).about + '.';
+  for (const k of ['rounds', 'time', 'hints', 'choices']) {
     $(k).disabled = !host;
     if (document.activeElement !== $(k) || !host) $(k).value = s.settings[k];
   }
   if (host && document.activeElement !== $('words')) $('words').value = s.settings.words;
-  $('customOnly').checked = s.settings.customOnly;
   labels();
   const enough = s.players.filter(p => p.connected).length > 1;
   $('start').hidden = !host;
@@ -198,6 +217,7 @@ function renderLobby(changed) {
   $('lobbyMsg').textContent = !host ? `Waiting for ${s.players.find(p => p.host)?.name} to start` : enough ? '' : 'You need at least one friend to start.';
 }
 function labels() {
+  $('choicesOut').textContent = $('choices').value;
   $('roundsOut').textContent = $('rounds').value;
   $('timeOut').textContent = $('time').value + ' seconds';
   $('hintsOut').textContent = +$('hints').value ? 'up to ' + $('hints').value : 'none';
@@ -205,14 +225,15 @@ function labels() {
   $('wordsOut').textContent = n ? `${n} added` : '';
 }
 let saving;
-for (const id of ['rounds', 'time', 'hints', 'words', 'customOnly']) $(id).addEventListener('input', () => {
+$('modes').append(...MODES.map(m => { const b = el('button', { type: 'button', onclick: () => saveRules(m.id) }, m.name); b.dataset.mode = m.id; return b; }));
+for (const id of ['rounds', 'time', 'hints', 'choices', 'words']) $(id).addEventListener('input', () => {
   labels();
   clearTimeout(saving);
-  saving = setTimeout(saveRules, 250);
+  saving = setTimeout(() => saveRules(), 250);
 });
-function saveRules() {
+function saveRules(mode = state?.settings.mode) {
   clearTimeout(saving);
-  if (state?.phase === 'lobby' && me().host) send({ t: 'settings', rounds: +$('rounds').value, time: +$('time').value, hints: +$('hints').value, words: $('words').value, customOnly: $('customOnly').checked });
+  if (state?.phase === 'lobby' && me().host) send({ t: 'settings', rounds: +$('rounds').value, time: +$('time').value, hints: +$('hints').value, choices: +$('choices').value, words: $('words').value, mode });
 }
 $('start').onclick = () => { saveRules(); send({ t: 'start' }); };
 $('share').onclick = async () => {
@@ -253,7 +274,7 @@ function renderCover() {
   c.className = s.phase;
   c.hidden = s.phase === 'drawing';
   if (s.phase === 'choosing') {
-    if (s.choices) c.replaceChildren(el('h2', {}, 'Your turn. What will you draw?'), el('div', { className: 'pick' }, ...s.choices.map((w, i) => el('button', { className: 'big', onclick: () => send({ t: 'pick', i }) }, w))));
+    if (s.choices) c.replaceChildren(el('h2', {}, 'Your turn. What will you draw?'), el('div', { className: s.choices.length > 3 ? 'pick many' : 'pick' }, ...s.choices.map((w, i) => el('button', { className: 'big', onclick: () => send({ t: 'pick', i }) }, w))));
     else c.replaceChildren(drawer ? face(drawer.avatar) : '', el('h2', {}, `${drawer?.name ?? 'Someone'} is choosing a word`));
   } else if (s.phase === 'reveal') {
     const why = { time: 'Time’s up', all: 'Everyone got it', skip: `${drawer?.name} skipped`, gone: 'The artist wandered off' }[s.reason];

@@ -22,11 +22,15 @@
   </div>
   <form id="enter" class="paper" autocomplete="off">
     <div class="me">
-      <button type="button" id="face" aria-label="Change your face"></button>
+      <div class="faces" role="group" aria-label="Your face">
+        <button type="button" id="prevFace" aria-label="Previous face"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div id="face"></div>
+        <button type="button" id="nextFace" aria-label="Next face"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div id="faceColours" role="group" aria-label="Face colour"></div>
       <div>
         <label for="name">Your name</label>
         <input id="name" maxlength="16" placeholder="What do they call you?" autocomplete="nickname">
-        <small>Tap the face to change it</small>
       </div>
     </div>
     <button type="submit" class="big" id="joinInvite" hidden>Join the game</button>
@@ -56,14 +60,17 @@
     <ul id="lobbyPlayers"></ul>
   </section>
   <section class="paper rules">
+    <h2>Game mode</h2>
+    <div id="modes" role="group" aria-label="Game mode"></div>
+    <p id="modeAbout"></p>
     <h2>Rules</h2>
+    <label>Words to choose from <output id="choicesOut"></output><input type="range" id="choices" min="3" max="5"></label>
     <label>Rounds <output id="roundsOut"></output><input type="range" id="rounds" min="1" max="10"></label>
     <label>Drawing time <output id="timeOut"></output><input type="range" id="time" min="30" max="180" step="10"></label>
     <label>Letter hints <output id="hintsOut"></output><input type="range" id="hints" min="0" max="5"></label>
     <div class="hostOnly">
       <label for="words">Your own words <output id="wordsOut"></output></label>
       <textarea id="words" rows="3" placeholder="In-jokes, mates' names, that holiday… separate them with commas"></textarea>
-      <label class="tick"><input type="checkbox" id="customOnly"> Only use my words</label>
     </div>
   </section>
   <div class="go"><button class="big" id="start">Start the game</button><p id="lobbyMsg"></p></div>
