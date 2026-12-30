@@ -6,6 +6,7 @@ import { Helper, HelpError } from './help.js';
 const TICK_MS = 30000;
 
 // One long-lived object holds every room, so everyone in a room meets in the same place.
+// Each update gets a new one: an open tab can keep the old one, and its old rules, running for a long time.
 export class GameHost extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -62,6 +63,6 @@ export default {
     if (pathname === '/help/tips' || pathname === '/help/outline') return env.HELP.get(env.HELP.idFromName('all'), { locationHint: 'weur' }).fetch(request);
     if (pathname !== '/ws') return new Response('Not found', { status: 404 });
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket only', { status: 426 });
-    return env.GAME.get(env.GAME.idFromName('all'), { locationHint: 'weur' }).fetch(request);
+    return env.GAME.get(env.GAME.idFromName(env.VERSION.id), { locationHint: 'weur' }).fetch(request);
   },
 };

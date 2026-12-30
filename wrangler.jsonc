@@ -11,5 +11,6 @@
     { "tag": "v1", "new_sqlite_classes": ["GameHost"] },
     { "tag": "v2", "new_sqlite_classes": ["HelpStore"] }
   ],
+  "version_metadata": { "binding": "VERSION" },
   "ai": { "binding": "AI" }
 }

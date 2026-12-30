@@ -273,3 +273,9 @@ test('the last round is worth double, unless it is the only one', () => {
   assert.deepEqual(gains(1), [[550, 280, false], [550, 280, false]]);
   assert.deepEqual(gains(2), [[550, 280, false], [550, 280, false], [1100, 550, true], [1100, 550, true]]);
 });
+
+test('changing a rule without naming a mode leaves the mode alone', () => {
+  const { game, ids } = setup(2);
+  game.handle(ids[0], { t: 'settings', mode: 'anime' }); game.handle(ids[0], { t: 'settings', rounds: 2 });
+  assert.deepEqual([game.settings.mode, game.settings.rounds], ['anime', 2]);
+});

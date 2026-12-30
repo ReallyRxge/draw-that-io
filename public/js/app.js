@@ -257,7 +257,8 @@ for (const id of ['rounds', 'time', 'hints', 'choices', 'words']) $(id).addEvent
   clearTimeout(saving);
   saving = setTimeout(() => saveRules(), 250);
 });
-function saveRules(mode = state?.settings.mode) {
+// The mode is only sent when someone picks one, so a slow connection cannot put the old one back.
+function saveRules(mode) {
   clearTimeout(saving);
   if (state?.phase === 'lobby' && me().host) send({ t: 'settings', rounds: +$('rounds').value, time: +$('time').value, hints: +$('hints').value, choices: +$('choices').value, words: $('words').value, mode });
 }
