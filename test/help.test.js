@@ -43,3 +43,12 @@ test('running out for the day and other failures are told apart, and never remem
   fail = '';
   assert.deepEqual(await helper.tips('apple'), ['Draw a ball']);
 });
+
+test('if one picture model turns a word down, the other draws it', async () => {
+  const { helper, asked } = setup((model) => {
+    if (model.includes('schnell')) throw new Error('3030: flagged');
+    return model.includes('flux') ? { image: btoa('backup') } : { response: 'Draw claws' };
+  });
+  assert.equal(new TextDecoder().decode(await helper.outline('Wolverine')), 'backup');
+  assert.deepEqual(asked.map(m => m.split('/').pop()), ['gemma-4-26b-a4b-it', 'flux-1-schnell', 'flux-2-klein-4b']);
+});

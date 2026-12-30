@@ -78,14 +78,20 @@ export class Helper {
   }
 
   /** The outline, as the bytes of a picture. */
-  async outline(word, model = 'klein') {
+  async outline(word) {
     const kind = this.kind(word);
-    return this.once(`outline:${model}:` + word, async () => {
+    return this.once('outline:' + word, async () => {
       const tips = await this.tips(word);
       const prompt = `Very simple black outline drawing of ${word}, ${kind}. ${tips.join('. ')}. Colouring book page for young children, few bold clean black lines, one subject centred and fully in view, plain white background, no shading, no grey, no colour, no words or letters.`;
-      const r = await this.ask(...PICTURES[model](prompt));
-      if (typeof r?.image !== 'string' || !r.image) throw new HelpError(503, 'the AI did not answer');
-      return Uint8Array.from(atob(r.image), c => c.charCodeAt(0));
+      // One knows characters better, the other draws bolder lines. Either may turn a word down, so the other is the backup.
+      const order = kind === KINDS.characters ? ['schnell', 'klein'] : ['klein', 'schnell'];
+      for (const name of order) {
+        try {
+          const r = await this.ask(...PICTURES[name](prompt));
+          if (typeof r?.image === 'string' && r.image) return Uint8Array.from(atob(r.image), c => c.charCodeAt(0));
+        } catch (e) { if (e.status !== 503) throw e; }
+      }
+      throw new HelpError(503, 'the AI did not answer');
     });
   }
 }

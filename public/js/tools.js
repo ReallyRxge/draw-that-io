@@ -143,7 +143,7 @@ export function setupTools({ board, painter, canDraw, send }) {
 
   function draw() {
     for (const b of $('brushes').children) if (!['undo', 'redo', 'clear'].includes(b.dataset.tool)) b.setAttribute('aria-pressed', b.dataset.tool === tool);
-    const box = $('recent').lastElementChild;
+    const box = $('recents');
     if (box.dataset.r !== recent.join()) { box.innerHTML = recent.map(swatch).join(''); box.dataset.r = recent.join(); }
     for (const b of document.querySelectorAll('.sw')) b.setAttribute('aria-pressed', b.dataset.c === colour && tool !== 'eraser');
     $('custom').value = colour;

@@ -4,6 +4,7 @@ import { REACTIONS } from './engine.js';
 import { connect } from './net.js';
 import { startSolo } from './solo.js';
 import { setupTools } from './tools.js';
+import { setupHelp } from './help.js';
 import { face, savedFace, FACE_COLOURS, FACE_COUNT } from './face.js';
 import { MODES } from './words.js';
 import { play, setMuted } from './sound.js';
@@ -28,6 +29,7 @@ const me = () => state?.players.find(p => p.id === state.you);
 const byId = id => state.players.find(p => p.id === id);
 const amDrawing = () => state?.phase === 'drawing' && state.drawer === state.you;
 const tools = setupTools({ board: () => board, painter, canDraw: amDrawing, send });
+const helpWith = setupHelp();
 
 // ---- home -----------------------------------------------------------------
 let invited = '';
@@ -148,6 +150,7 @@ function goHome(msg = '', keepSeat = false, keepInvite = false) {
   net?.close();
   net = null; state = null;
   tools.stop();
+  helpWith(null);
   if (!keepSeat) store.set('seat', null);
   setInvite(!keepInvite);
   body.classList.remove('drawing');
@@ -181,6 +184,7 @@ function render(old) {
   const drawing = amDrawing();
   if (!drawing) tools.stop();
   body.classList.toggle('drawing', drawing);
+  helpWith(drawing && !soloOnly ? s.word : null);
   if (phase === 'lobby') return renderLobby(changed);
   $('round').textContent = phase === 'over' ? '' : `Round ${s.round}/${s.settings.rounds}`;
   $('clock').style.visibility = phase === 'over' ? 'hidden' : '';

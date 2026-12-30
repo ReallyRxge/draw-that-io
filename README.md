@@ -19,7 +19,9 @@ Then open http://localhost:3000. Devices on the same Wi-Fi can use your computer
 2. Choose this repo. Keep the name `draw-that-io`, which has to match `wrangler.jsonc`.
 3. Leave the build command empty and the deploy command as `npx wrangler deploy`, then deploy.
 
-Each push to `main` then updates the game, which ends any game in progress. To try it on Cloudflare's engine locally, run `npx wrangler dev`.
+Each push to `main` then updates the game, which ends any game in progress. To try it on Cloudflare's engine locally, run `npx wrangler dev`. It may ask you to log in, because the AI help always runs on Cloudflare.
+
+The AI help uses Cloudflare's free daily allowance and keeps every answer, so each word is only asked about once. On the free plan it stops for the day when the allowance runs out and is never charged.
 
 ### Render
 
@@ -49,4 +51,5 @@ It runs anywhere that runs Node.js **and gives you a public web address or an op
 - `public/js/engine.js`: all the rules, shared by the server and the practice mode
 - `public/js/board.js`, `paint.js`: the drawing, and how each brush looks
 - `public/js/words.js`: the word list, easy to add to
+- `help.js`: the artist's AI help (Cloudflare only). `public/js/guide.js` turns its picture into a dotted guideline
 - `npm test` runs the tests
