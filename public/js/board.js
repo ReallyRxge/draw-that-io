@@ -25,7 +25,8 @@ export function applyDraw(board, m) {
       if (!BRUSHES.includes(m.b) || !isColour(m.c) || !finite(m.w) || !finite(m.x) || !finite(m.y)) return null;
       if (board.numbers >= MAX_NUMBERS) return null;
       const clean = { k: 'start', b: m.b, c: m.c, w: Math.min(MAX_SIZE, Math.max(MIN_SIZE, Math.round(m.w))), x: coord(m.x, W), y: coord(m.y, H) };
-      if (!add({ t: 'stroke', b: clean.b, c: clean.c, w: clean.w, p: [clean.x, clean.y] })) return null;
+      if (m.f === true && m.b === 'pen') clean.f = true; // a solid shape
+      if (!add({ t: 'stroke', b: clean.b, c: clean.c, w: clean.w, ...(clean.f && { f: true }), p: [clean.x, clean.y] })) return null;
       board.live = true;
       board.numbers += 2;
       return clean;
@@ -47,6 +48,23 @@ export function applyDraw(board, m) {
       const clean = { k: 'fill', c: m.c, x: coord(m.x, W - 1), y: coord(m.y, H - 1) };
       board.live = false;
       return add({ t: 'fill', c: clean.c, x: clean.x, y: clean.y }) ? clean : null;
+    }
+    case 'edit': {
+      // Move, recolour or delete pieces already on the page. The pieces stay in the history, so undo can bring them back.
+      const from = board.ops.findLastIndex(o => o.t === 'clear');
+      const ok = i => Number.isInteger(i) && i > from && ['stroke', 'fill'].includes(board.ops[i]?.t) && board.ops[i].b !== 'eraser';
+      if (!Array.isArray(m.ids) || !m.ids.length || m.ids.length > 100 || !m.ids.every(ok)) return null;
+      const change = {};
+      if (m.gone === true) change.gone = true;
+      else if (m.c !== undefined) { if (!isColour(m.c)) return null; change.c = m.c; } else {
+        if (!finite(m.dx) || !finite(m.dy)) return null;
+        change.dx = Math.round(Math.max(-W, Math.min(W, m.dx)));
+        change.dy = Math.round(Math.max(-H, Math.min(H, m.dy)));
+        if (!change.dx && !change.dy) return null;
+      }
+      const ids = [...new Set(m.ids)];
+      board.live = false;
+      return add({ t: 'edit', ids, ...change }) ? { k: 'edit', ids, ...change } : null;
     }
     case 'clear':
       if (!board.ops.length || board.ops.at(-1).t === 'clear') return null;

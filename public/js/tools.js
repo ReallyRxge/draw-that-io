@@ -2,6 +2,7 @@
 import { W, H, MIN_SIZE, MAX_SIZE, applyDraw } from './board.js';
 import { drawStroke } from './paint.js';
 import { SHAPES, shapePoints } from './shapes.js';
+import { pieces, pieceAt, family, shift } from './pieces.js';
 import { setupMenu } from './menu.js';
 import { showNote, hideNote, hideTip } from './tips.js';
 
@@ -22,13 +23,14 @@ const TOOLS = [
   ['oval', 'Circle', 'O', 'Drag out a circle or oval', '<circle cx="12" cy="12" r="8"/>'],
   ['triangle', 'Triangle', 'T', 'Drag out a triangle', '<path d="M12 5l9 14H3z"/>'],
   ['picker', 'Colour picker', 'I', 'Copies a colour from the drawing', '<path d="M4 20l1-4 8-8 3 3-8 8zM12 7l5 5M15 9l3-5 2 2-4 4"/>'],
+  ['select', 'Select', 'V', 'Tap a piece to move, recolour or delete it', '<path d="M5 3l14 8-6 2-3 6z"/>'],
   ['undo', 'Undo', 'Ctrl+Z', 'Takes back the last thing', '<path d="M8 5L3 10l5 5M3 10h11q6 0 6 5t-6 5h-3"/>'],
   ['redo', 'Redo', 'Ctrl+Y', 'Puts it back', '<path d="M16 5l5 5-5 5M21 10H10q-6 0-6 5t6 5h3"/>'],
   ['clear', 'Clear', '', 'Wipes the whole drawing', '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>'],
 ];
 // Tools that share a button. The button shows whichever was used last.
 const GROUPS = { brush: { name: 'Brush', more: 'Hold for more brushes', tools: ['pen', 'paint', 'marker', 'highlighter', 'crayon', 'spray'] }, shape: { name: 'Shape', more: 'Hold for more shapes', tools: SHAPES } };
-const BAR = ['brush', 'shape', 'eraser', 'fill', 'undo', 'redo', 'clear'];
+const BAR = ['select', 'brush', 'shape', 'eraser', 'fill', 'undo', 'redo', 'clear'];
 const toolFor = id => TOOLS.find(t => t[0] === id);
 const groupOf = id => Object.keys(GROUPS).find(g => GROUPS[g].tools.includes(id));
 const COLOUR_NAMES = new Map([
@@ -45,6 +47,8 @@ const DONE = { undo: 'Undone', redo: 'Redone', clear: 'Drawing cleared' };
 
 export function setupTools({ board, painter, canDraw, send }) {
   const canvas = $('canvas'), stage = $('stage'), cursor = $('cursor');
+  let filled = false; // whether new shapes are solid
+  const solid = () => filled && tool !== 'line';
   const inGroup = { brush: 'pen', shape: 'line' };
   let tool = 'pen', before = 'pen', colour = '#000000', recent = [];
   // Each tool remembers its own size, so the eraser can stay big while the pen stays thin.
@@ -71,7 +75,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     const [x, y] = where(e).map((v, i) => Math.min(i ? H : W, Math.max(0, v)));
     stroke.p = Math.hypot(x - stroke.x, y - stroke.y) < 6 ? null : shapePoints(tool, stroke.x, stroke.y, x, y, e.shiftKey);
     preview.clearRect(0, 0, W, H);
-    if (stroke.p) drawStroke(preview, { b: 'pen', c: colour, w: width(), p: stroke.p }, 0, true, {});
+    if (stroke.p) drawStroke(preview, { b: 'pen', c: colour, w: width(), f: solid(), p: stroke.p }, 0, true, {});
   }
   function dropShape() {
     if (stroke?.shape) stroke = null;
@@ -81,14 +85,85 @@ export function setupTools({ board, painter, canDraw, send }) {
     const p = stroke.p;
     dropShape();
     if (!p || !canDraw()) return;
-    for (const m of [{ k: 'start', b: 'pen', c: colour, w: width(), x: p[0], y: p[1] }, { k: 'pts', p: p.slice(2) }, { k: 'end' }]) {
+    for (const m of [{ k: 'start', b: 'pen', c: colour, w: width(), x: p[0], y: p[1], f: solid() }, { k: 'pts', p: p.slice(2) }, { k: 'end' }]) {
       const clean = act(m);
       if (!clean) return;
       send({ t: 'd', ...clean });
     }
   }
+  // ---- picking up pieces that are already drawn ----
+  const areaOf = painter.areaOf;
+  let picked = null; // { ids, main }: main is the piece that was tapped, and the one a new colour goes on
+  function unpick() {
+    if (stroke?.grab) stroke = null;
+    picked = null;
+    painter.drop();
+    preview.clearRect(0, 0, W, H);
+    $('picked').hidden = true;
+  }
+  function showPicked(dx = 0, dy = 0) {
+    const mine = pieces(board().ops).filter(p => picked.ids.includes(p.i)), box = [W, H, 0, 0];
+    if (!mine.length) return unpick();
+    for (const p of mine) {
+      const b = shift(p.box ?? areaOf(p.op).box, p);
+      box[0] = Math.min(box[0], b[0] + dx); box[1] = Math.min(box[1], b[1] + dy); box[2] = Math.max(box[2], b[2] + dx); box[3] = Math.max(box[3], b[3] + dy);
+    }
+    const [x0, y0, x1, y1] = box.map((v, i) => Math.max(0, Math.min(i % 2 ? H : W, v)) / (i % 2 ? H : W) * 100);
+    Object.assign($('picked').style, { left: x0 + '%', top: y0 + '%', width: x1 - x0 + '%', height: y1 - y0 + '%' });
+    // Keep the button on the page: above the piece, or under its top edge if there is no room.
+    $('picked').classList.toggle('low', y0 / 100 * stage.clientHeight < 46);
+    $('picked').classList.toggle('left', x0 / 100 * stage.clientWidth < 60 && x1 - x0 < 25);
+    $('picked').classList.toggle('right', (100 - x1) / 100 * stage.clientWidth < 60 && x1 - x0 < 25);
+    $('picked').hidden = false;
+  }
+  function grab(e, x, y) {
+    const list = pieces(board().ops), near = 10 * W / canvas.clientWidth, p = pieceAt(list, areaOf, x, y, near);
+    if (!p) return unpick();
+    const again = !!picked?.ids.includes(p.i), ids = again ? picked.ids : family(list, areaOf, p).map(q => q.i);
+    picked = { ids, main: p.i };
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer has already gone */ }
+    stroke = { id: e.pointerId, x, y, dx: 0, dy: 0, grab: true, again };
+    showPicked();
+  }
+  function drag(e) {
+    const [x, y] = where(e), dx = x - stroke.x, dy = y - stroke.y;
+    if (!stroke.pic && Math.hypot(dx, dy) < 6 * W / canvas.clientWidth) return;
+    stroke.pic ??= painter.lift(pieces(board().ops), picked.ids);
+    Object.assign(stroke, { dx, dy });
+    preview.clearRect(0, 0, W, H);
+    preview.drawImage(stroke.pic, dx, dy);
+    showPicked(dx, dy);
+  }
+  function letGo() {
+    const { dx, dy, pic, again } = stroke;
+    stroke = null;
+    if (pic) { change({ dx, dy }); painter.drop(); preview.clearRect(0, 0, W, H); } else if (again) {
+      // A second tap swaps between a filled shape and just the part that was tapped.
+      const list = pieces(board().ops), p = list.find(q => q.i === picked.main), all = family(list, areaOf, p).map(q => q.i);
+      if (all.length < 2) return;
+      const alone = picked.ids.length > 1;
+      picked.ids = alone ? [p.i] : all;
+      showNote(!alone ? 'The whole shape' : p.op.t === 'fill' ? 'Just the paint' : 'Just the outline');
+    }
+    if (picked) showPicked();
+  }
+  function change(what, ids = picked.ids) {
+    if (!canDraw()) return false;
+    const m = act({ k: 'edit', ids, ...what });
+    if (m) send({ t: 'd', ...m });
+    return !!m;
+  }
+  function remove() {
+    if (!picked) return;
+    const done = change({ gone: true });
+    unpick();
+    if (done) showNote('Deleted', 'Undo brings it back');
+  }
+  $('unwanted').addEventListener('click', remove);
+
   function finish() {
     if (!stroke) return;
+    if (stroke.grab) return letGo();
     if (stroke.shape) return finishShape();
     clearInterval(timer);
     flush();
@@ -98,6 +173,7 @@ export function setupTools({ board, painter, canDraw, send }) {
   function once(k, extra) {
     if (!canDraw()) return;
     finish();
+    unpick();
     const m = act({ k, ...extra });
     if (m) send({ t: 'd', ...m });
     return !!m;
@@ -112,6 +188,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     e.preventDefault();
     const [x, y] = where(e);
     if (tool === 'picker') { setColour(painter.colourAt(x, y)); return setTool(before); }
+    if (tool === 'select') return grab(e, x, y);
     if (tool === 'fill') { used(); return once('fill', { c: colour, x, y }); }
     if (isShape()) {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer has already gone */ }
@@ -132,6 +209,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     if (!stroke || e.pointerId !== stroke.id) return;
     if (!canDraw()) return finish();
     if (stroke.shape) return showShape(e);
+    if (stroke.grab) return drag(e);
     const steps = e.getCoalescedEvents?.() || [], p = [];
     for (const s of steps.length ? steps : [e]) {
       const [x, y] = where(s);
@@ -142,7 +220,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     const m = p.length && act({ k: 'pts', p });
     if (m) batch.push(...m.p);
   });
-  canvas.addEventListener('pointercancel', e => { if (stroke?.id === e.pointerId) dropShape(); });
+  canvas.addEventListener('pointercancel', e => { if (stroke?.id === e.pointerId) stroke.grab ? unpick() : dropShape(); });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(t, e => { if (stroke?.id === e.pointerId) finish(); });
   canvas.addEventListener('pointerleave', () => { cursor.style.display = 'none'; });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -150,7 +228,7 @@ export function setupTools({ board, painter, canDraw, send }) {
   canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 
   function showCursor(e) {
-    const on = canDraw() && tool !== 'picker', r = stage.getBoundingClientRect();
+    const on = canDraw() && tool !== 'picker' && tool !== 'select', r = stage.getBoundingClientRect();
     cursor.style.display = on ? 'block' : 'none';
     const d = Math.max(6, paints() ? width() * canvas.clientWidth / W * (tool === 'spray' ? 1.7 : 1) : 10);
     Object.assign(cursor.style, { left: e.clientX - r.left + 'px', top: e.clientY - r.top + 'px', width: d + 'px', height: d + 'px' });
@@ -162,6 +240,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     if (id === 'undo' || id === 'redo' || id === 'clear') return showNote(once(id) ? DONE[id] : `Nothing to ${id}`);
     if (id === 'picker' && tool !== 'picker') before = tool === 'eraser' ? 'pen' : tool;
     finish();
+    unpick();
     tool = id;
     if (groupOf(id)) inGroup[groupOf(id)] = id;
     showNote(name, about);
@@ -170,6 +249,7 @@ export function setupTools({ board, painter, canDraw, send }) {
   function setColour(c) {
     finish();
     colour = c;
+    if (picked) { change({ c }, [picked.main]); showPicked(); }
     if (tool === 'eraser') return setTool('pen'); // choosing a colour means they want to draw again
     draw();
   }
@@ -187,7 +267,8 @@ export function setupTools({ board, painter, canDraw, send }) {
     : `<button ${button(id)}><i>${face(id)}</i><span>${toolFor(id)[1]}</span></button>`)).join('');
   const menu = setupMenu({
     bar: $('brushes'),
-    items: g => { hideNote(); return GROUPS[g].tools.map(id => `<button type="button" role="menuitemradio" data-tool="${id}">${face(id)}<span>${toolFor(id)[1]}</span></button>`).join(''); },
+    items: g => { hideNote(); return GROUPS[g].tools.map(id => `<button type="button" role="menuitemradio" data-tool="${id}">${face(id)}<span>${toolFor(id)[1]}</span></button>`).join('') + (g === 'shape' ? `<div id="fills" role="group" aria-label="Shape fill">${[['outline', 'No fill'], ['filled', 'Filled']].map(([o, n]) => `<button type="button" role="menuitemradio" data-opt="${o}" aria-checked="${filled === (o === 'filled')}"><i></i>${n}</button>`).join('')}</div>` : ''); },
+    option: o => { filled = o === 'filled'; draw(); },
     current: g => inGroup[g],
     tap: g => { if (groupOf(tool) === g) return true; setTool(inGroup[g], GROUPS[g].more); },
     choose: id => setTool(id),
@@ -199,7 +280,9 @@ export function setupTools({ board, painter, canDraw, send }) {
     const b = e.target.closest('.sw, [data-tool]');
     if (b) b.dataset.tool ? setTool(b.dataset.tool) : setColour(b.dataset.c);
   });
-  $('custom').addEventListener('input', e => setColour(e.target.value));
+  // Mixing sends every shade on the way, so a picked piece waits for the final one.
+  $('custom').addEventListener('input', e => { if (!picked) setColour(e.target.value); });
+  $('custom').addEventListener('change', e => { if (picked) setColour(e.target.value); });
   $('size').addEventListener('input', e => { if (paints()) sizes[sized()] = +e.target.value; draw(); });
 
   function draw() {
@@ -221,6 +304,8 @@ export function setupTools({ board, painter, canDraw, send }) {
     dot.setProperty('--d', (paints() ? Math.max(3, width() * 34 / MAX_SIZE) : 20) + 'px');
     dot.setProperty('--c', tool === 'eraser' ? '#fff' : colour);
     document.body.classList.toggle('picking', tool === 'picker');
+    document.body.classList.toggle('filled', filled);
+    document.body.classList.toggle('selecting', tool === 'select');
   }
   addEventListener('keydown', e => {
     if (!canDraw() || e.target.matches('input:not([type=range]), textarea')) return;
@@ -228,9 +313,11 @@ export function setupTools({ board, painter, canDraw, send }) {
     if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); return setTool(k === 'y' || e.shiftKey ? 'redo' : 'undo'); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if ((k === '[' || k === ']') && paints()) { sizes[sized()] = Math.min(100, Math.max(0, sizes[sized()] + (k === ']' ? 6 : -6))); return draw(); }
+    if (picked && (k === 'delete' || k === 'backspace')) { e.preventDefault(); return remove(); }
+    if (picked && k === 'escape') return unpick();
     const t = TOOLS.find(t => t[2].toLowerCase() === k);
     if (t) setTool(t[0]);
   });
   draw();
-  return { stop: () => { clearInterval(timer); dropShape(); menu.close(); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
+  return { stop: () => { clearInterval(timer); dropShape(); unpick(); menu.close(); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
 }

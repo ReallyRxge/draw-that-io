@@ -1,6 +1,7 @@
 // Turns drawing operations into pixels. Every brush depends only on the stroke's own points,
 // so a stroke looks the same on every screen and after an undo.
 import { W, H } from './board.js';
+import { pieces } from './pieces.js';
 
 const mid = (a, b) => (a + b) / 2;
 function seeded(a) {
@@ -59,6 +60,11 @@ export function drawStroke(ctx, op, from, done, st) {
       // joining each batch into one line would shade the edges differently on each.
       for (let i = Math.max(1, from); i < n; i++) line(i, i + 1, false);
       if (done && n > 1) line(n, n, true);
+      if (done && op.f) {
+        ctx.beginPath();
+        for (let i = 0; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+        ctx.fill();
+      }
     }
   } else if (b === 'paint') {
     // Slow strokes load up with paint, fast ones thin out.
@@ -93,7 +99,8 @@ export function drawStroke(ctx, op, from, done, st) {
   ctx.restore();
 }
 
-function floodFill(ctx, x0, y0, colour) {
+/** Find the area a fill covers: runs of [y, x, length], and the box around them. */
+function fillArea(ctx, x0, y0) {
   const img = ctx.getImageData(0, 0, W, H), px = new Uint32Array(img.data.buffer), d = img.data;
   const at = (y0 * W + x0) * 4, r = d[at], g = d[at + 1], b = d[at + 2];
   const seen = new Uint8Array(W * H);
@@ -117,13 +124,25 @@ function floodFill(ctx, x0, y0, colour) {
       if (k < W * (H - 1)) { const s = same(k + W); if (s && !down) stack.push(k + W); down = s; }
     }
   }
-  const n = parseInt(colour.slice(1), 16), c = (255 << 24 | (n & 255) << 16 | (n >> 8 & 255) << 8 | n >> 16) >>> 0;
   // Also paint a one pixel rim, so no pale halo is left where the fill meets a line's soft edge.
-  for (let i = 0; i < seen.length; i++) {
-    const x = i % W;
-    if (seen[i] || (x && seen[i - 1]) || (x < W - 1 && seen[i + 1]) || seen[i - W] || seen[i + W]) px[i] = c;
+  const runs = [], box = [W, H, 0, 0];
+  for (let y = 0, i = 0; y < H; y++) {
+    let start = -1;
+    for (let x = 0; x <= W; x++, i++) {
+      const on = x < W && (seen[i] || (x && seen[i - 1]) || (x < W - 1 && seen[i + 1]) || seen[i - W] || seen[i + W]);
+      if (on && start < 0) start = x;
+      if (on || start < 0) continue;
+      runs.push(y, start, x - start);
+      box[0] = Math.min(box[0], start); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y + 1);
+      start = -1;
+    }
+    i--;
   }
-  ctx.putImageData(img, 0, 0);
+  return { runs: Int16Array.from(runs), box };
+}
+function paintArea(ctx, { runs }, colour) {
+  ctx.fillStyle = colour;
+  for (let i = 0; i < runs.length; i += 3) ctx.fillRect(runs[i + 1], runs[i], runs[i + 2], 1);
 }
 
 const sheet = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
@@ -135,6 +154,8 @@ export class Painter {
     this.view = canvas.getContext('2d');
     this.base = sheet();
     this.ctx = this.base.getContext('2d');
+    this.areas = new WeakMap(); // what each fill covered when it was made, so it keeps its shape if the lines around it move
+    this.scratch = sheet();
     this.saved = []; // pictures of earlier moments, so undo does not redraw everything
     this.reset({ ops: [], live: false });
   }
@@ -144,8 +165,11 @@ export class Painter {
   /** Draw a whole board from scratch, such as after joining. */
   reset(board) {
     this.saved = [];
+    this.held = null;
     this.redraw(board);
   }
+
+  areaOf = op => this.areas.get(op);
 
   redraw(board) {
     while (this.saved.length && this.saved.at(-1).n > board.ops.length) this.saved.pop();
@@ -153,15 +177,57 @@ export class Painter {
     if (snap) this.ctx.drawImage(snap.pic, 0, 0); else this.blank();
     this.live = null;
     const first = snap?.n ?? 0;
-    for (let i = first; i < board.ops.length; i++) this.op(board.ops[i], board.live && i === board.ops.length - 1);
+    for (let i = first; i < board.ops.length; i++) {
+      const op = board.ops[i];
+      if (op.t !== 'edit') this.op(op, board.live && i === board.ops.length - 1);
+      else if (board.ops[i + 1]?.t !== 'edit') this.assemble(this.ctx, pieces(board.ops.slice(0, i + 1)));
+    }
     this.show();
   }
 
   op(op, live) {
-    if (op.t === 'fill') floodFill(this.ctx, op.x, op.y, op.c);
+    if (op.t === 'fill') {
+      if (!this.areas.has(op)) this.areas.set(op, fillArea(this.ctx, op.x, op.y));
+      paintArea(this.ctx, this.areas.get(op), op.c);
+    }
     else if (op.t === 'clear') this.blank();
     else { this.live = { op, n: 0, st: {} }; this.extend(); if (!live) this.finish(); }
   }
+
+  /** Draw a list of pieces on a clean page, or on nothing if clear is set. */
+  assemble(ctx, list, clear = false) {
+    if (clear) ctx.clearRect(0, 0, W, H); else { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); }
+    const one = (to, op, c, dx, dy) => {
+      to.save();
+      to.translate(dx, dy);
+      if (op.t === 'fill') paintArea(to, this.areas.get(op), c); else drawStroke(to, { ...op, c }, 0, true, {});
+      to.restore();
+    };
+    for (const p of list) {
+      if (!p.cuts.length) { one(ctx, p.op, p.c, p.dx, p.dy); continue; }
+      // Partly rubbed out: rub it out on a sheet of its own first, so nothing underneath is touched.
+      const s = this.scratch.getContext('2d');
+      s.clearRect(0, 0, W, H);
+      one(s, p.op, p.c, p.dx, p.dy);
+      s.globalCompositeOperation = 'destination-out';
+      for (const c of p.cuts) one(s, c.op, c.op.c, p.dx + c.dx, p.dy + c.dy);
+      s.globalCompositeOperation = 'source-over';
+      ctx.globalCompositeOperation = p.op.b === 'highlighter' ? 'multiply' : 'source-over';
+      ctx.drawImage(this.scratch, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+
+  /** Lift pieces off the page while they are dragged. Returns a picture of just those pieces. */
+  lift(list, ids) {
+    const under = sheet(), over = sheet();
+    this.assemble(under.getContext('2d'), list.filter(p => !ids.includes(p.i)));
+    this.assemble(over.getContext('2d'), list.filter(p => ids.includes(p.i)), true);
+    this.held = under;
+    this.show();
+    return over;
+  }
+  drop() { if (this.held) { this.held = null; this.show(); } }
 
   extend() {
     const l = this.live;
@@ -190,7 +256,7 @@ export class Painter {
         pic.getContext('2d').drawImage(this.base, 0, 0);
         this.saved.push({ n, pic });
       }
-      this.op(board.ops.at(-1), board.live);
+      if (m.k === 'edit') this.assemble(this.ctx, pieces(board.ops)); else this.op(board.ops.at(-1), board.live);
     }
     this.show();
   }
@@ -200,7 +266,7 @@ export class Painter {
     this.queued = true;
     requestAnimationFrame(() => {
       this.queued = false;
-      this.view.drawImage(this.base, 0, 0);
+      this.view.drawImage(this.held ?? this.base, 0, 0);
       if (this.live?.op.b === 'highlighter') drawStroke(this.view, this.live.op, 0, true, {});
     });
   }
