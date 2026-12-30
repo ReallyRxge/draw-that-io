@@ -2,7 +2,7 @@
 // runs on an ordinary Node.js server (server.js) and on Cloudflare (worker.js).
 import { Game } from './public/js/engine.js';
 
-const MAX_ROOMS = 200, EMPTY_ROOM_MS = 10 * 60000, MAX_MESSAGE = 64 * 1024;
+const MAX_ROOMS = 200, EMPTY_ROOM_MS = 2 * 60000, MAX_MESSAGE = 64 * 1024;
 // Browsers say hello every 20 seconds, but only once a minute from a background tab.
 const SILENT_MS = 130000;
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O: they are easy to misread
@@ -25,7 +25,9 @@ export class Rooms {
   closeIfEmpty(room) {
     clearTimeout(room.emptyTimer);
     if (room.seats.size) return;
-    room.emptyTimer = setTimeout(() => { room.game.destroy(); this.rooms.delete(room.game.code); }, room.game.players.length ? EMPTY_ROOM_MS : 0);
+    // Hold the room for anyone whose phone has only just dropped off. If nobody is coming back, close it now.
+    const waiting = room.game.players.some(p => !p.away);
+    room.emptyTimer = setTimeout(() => { room.game.destroy(); this.rooms.delete(room.game.code); }, waiting ? EMPTY_ROOM_MS : 0);
     room.emptyTimer.unref?.();
   }
 
@@ -59,14 +61,14 @@ export class Rooms {
   }
 
   enter(c, m) {
-    const fail = msg => c.say({ t: 'refused', msg });
+    const fail = (msg, closed) => c.say({ t: 'refused', msg, closed });
     let room;
     if (m.t === 'create') {
       if (this.rooms.size >= MAX_ROOMS) return fail('The server is full right now. Try again in a few minutes.');
       room = this.newRoom();
     } else {
       room = this.rooms.get(String(m.code || '').toUpperCase());
-      if (!room) return fail(m.resume ? '' : 'No room with that code. Check it, or create a new room.');
+      if (!room) return fail(m.resume ? 'That room has closed.' : 'No room with that code. It may have closed.', true);
     }
     const { game, seats } = room;
     const sit = (p, token) => {

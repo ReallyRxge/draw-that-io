@@ -30,11 +30,21 @@ const amDrawing = () => state?.phase === 'drawing' && state.drawer === state.you
 const tools = setupTools({ board: () => board, painter, canDraw: amDrawing, send });
 
 // ---- home -----------------------------------------------------------------
-const invited = (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+let invited = '';
+const roomInLink = () => (new URLSearchParams(location.search).get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 const soloOnly = !!document.querySelector('meta[name=wonky-solo]');
 let myFace = savedFace(store.get('face'));
 if (soloOnly) body.dataset.solo = '';
-if (invited) { body.dataset.invited = ''; $('joinInvite').hidden = false; $('joinInvite').textContent = `Join room ${invited}`; }
+/** Offer the room in the page's address, or with forget, drop it and go back to the full menu. */
+function setInvite(forget) {
+  if (forget) history.replaceState(null, '', location.pathname);
+  invited = roomInLink();
+  body.toggleAttribute('data-invited', !!invited);
+  $('joinInvite').hidden = $('notThis').hidden = !invited;
+  $('joinInvite').textContent = `Join room ${invited}`;
+}
+setInvite();
+$('notThis').onclick = () => { net?.close(); net = null; store.set('seat', null); $('homeMsg').textContent = ''; setInvite(true); };
 $('name').value = store.get('name') || '';
 $('faceColours').innerHTML = FACE_COLOURS.map(c => `<button type="button" class="sw" data-face="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')
   + '<label class="sw own" title="Any colour you like"><input type="color" id="ownColour" aria-label="Choose any colour"></label>';
@@ -108,7 +118,7 @@ function receive(m) {
       $('homeMsg').textContent = '';
       if (!solo) { store.set('seat', { code: m.code, token: m.token, at: Date.now() }); history.replaceState(null, '', '?room=' + m.code); }
       return;
-    case 'refused': return goHome(m.msg, m.keep);
+    case 'refused': return goHome(m.msg, m.keep, !m.closed);
     case 'kicked': return goHome('The host removed you from the room.');
     case 'error': return toast(m.msg);
     case 'canvas':
@@ -134,11 +144,12 @@ function receive(m) {
   }
 }
 
-function goHome(msg = '', keepSeat = false) {
+function goHome(msg = '', keepSeat = false, keepInvite = false) {
   net?.close();
   net = null; state = null;
   tools.stop();
   if (!keepSeat) store.set('seat', null);
+  setInvite(!keepInvite);
   body.classList.remove('drawing');
   body.dataset.screen = 'home';
   toast('');

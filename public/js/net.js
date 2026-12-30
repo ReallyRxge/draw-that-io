@@ -10,7 +10,7 @@ export function connect(hello, { onMessage, onStatus }) {
       if (mine !== ws) return;
       const m = JSON.parse(e.data);
       if (m.t === 'welcome') { seat = { code: m.code, token: m.token }; tries = 0; onStatus('open'); }
-      if (m.t === 'refused' && seat && !m.msg) m.msg = 'That room has closed. Create a new one to keep playing.';
+      if (m.t === 'refused' && seat && !m.msg) m.msg = 'You were away too long and lost your seat. Join again to carry on.';
       if (m.t === 'refused' || m.t === 'kicked') closed = true;
       onMessage(m);
       if (closed) ws.close();
