@@ -1,6 +1,7 @@
 // The game on Cloudflare. The files in public/ are served for us; this handles live connections.
 import { DurableObject } from 'cloudflare:workers';
 import { Rooms } from './rooms.js';
+import { Helper, HelpError } from './help.js';
 
 const TICK_MS = 30000;
 
@@ -30,10 +31,35 @@ export class GameHost extends DurableObject {
   }
 }
 
+// Asks the AI, and keeps every answer for good: the free daily allowance only goes on words it has not seen.
+export class HelpStore extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.helper = new Helper({
+      run: (model, input) => env.AI.run(model, input),
+      load: key => ctx.storage.get(key),
+      save: (key, value) => ctx.storage.put(key, value),
+    });
+  }
+
+  async fetch(request) {
+    const { pathname, searchParams } = new URL(request.url), word = searchParams.get('word') || '';
+    try {
+      if (pathname === '/help/tips') return Response.json(await this.helper.tips(word));
+      const pic = await this.helper.outline(word, searchParams.get('try') === 'schnell' ? 'schnell' : 'klein');
+      return new Response(pic, { headers: { 'content-type': pic[0] === 0x89 ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+    } catch (e) {
+      if (!(e instanceof HelpError)) console.error(e);
+      return Response.json({ error: e instanceof HelpError ? e.message : 'something went wrong' }, { status: e.status || 500 });
+    }
+  }
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === '/health') return new Response('ok');
+    if (pathname === '/help/tips' || pathname === '/help/outline') return env.HELP.get(env.HELP.idFromName('all'), { locationHint: 'weur' }).fetch(request);
     if (pathname !== '/ws') return new Response('Not found', { status: 404 });
     if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket only', { status: 426 });
     return env.GAME.get(env.GAME.idFromName('all'), { locationHint: 'weur' }).fetch(request);

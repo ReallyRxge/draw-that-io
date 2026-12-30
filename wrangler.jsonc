@@ -6,6 +6,10 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "assets": { "directory": "./public" },
-  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "GameHost" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameHost"] }]
+  "durable_objects": { "bindings": [{ "name": "GAME", "class_name": "GameHost" }, { "name": "HELP", "class_name": "HelpStore" }] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameHost"] },
+    { "tag": "v2", "new_sqlite_classes": ["HelpStore"] }
+  ],
+  "ai": { "binding": "AI" }
 }
