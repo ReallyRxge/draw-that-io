@@ -87,7 +87,7 @@ export class Game {
     for (let n = 2; this.players.some(p => p.name.toLowerCase() === unique.toLowerCase()); n++) unique = `${base} ${n}`;
     const p = {
       id: 'p' + this.nextId++, token, name: unique, avatar: cleanFace(avatar),
-      score: 0, gain: 0, guessed: false, connected: true, away: false, host: !this.players.length, grace: null, talk: [],
+      score: 0, gain: 0, vote: 0, guessed: false, connected: true, away: false, host: !this.players.length, grace: null, talk: [],
     };
     this.players.push(p);
     this.system(`${p.name} joined`, p.id);
@@ -187,7 +187,7 @@ export class Game {
     this.word = null;
     this.shown = new Set();
     this.reason = null;
-    for (const p of this.players) { p.guessed = false; p.gain = 0; }
+    for (const p of this.players) { p.guessed = false; p.gain = p.vote = 0; }
     this.board = newBoard();
     this.choices = this.pickWords(next);
     this.phaseIn(CHOOSE_MS, () => this.choose(0));
@@ -287,13 +287,11 @@ export class Game {
       case 'pick':
         if (id === this.drawerId && Number.isInteger(m.i)) this.choose(m.i);
         return;
-      case 'skip':
-        if (drawing) this.endTurn('skip');
-        return;
       case 'chat': return this.chat(p, cleanText(m.text, 100));
       case 'react':
         if (REACTIONS.includes(m.e) && this.mayTalk(p)) this.toAll({ t: 'react', e: m.e, name: p.name });
         return;
+      case 'vote': return this.vote(p, m.v);
       case 'leave': return this.leave(id);
     }
     if (!p.host) return;
@@ -327,6 +325,15 @@ export class Game {
         this.leave(q.id);
       }
     }
+  }
+
+  /** Like (1) or dislike (-1) the drawing, once per turn. Just for fun: it earns no points. */
+  vote(p, v) {
+    if (!['drawing', 'reveal'].includes(this.phase) || p.id === this.drawerId) return;
+    if (p.vote || (v !== 1 && v !== -1)) return;
+    p.vote = v;
+    this.toAll({ t: 'react', e: v > 0 ? '👍' : '👎', name: p.name });
+    this.broadcastState();
   }
 
   mayTalk(p) {
@@ -378,6 +385,10 @@ export class Game {
     if (this.phase === 'drawing') {
       s.mask = this.mask();
       if (drawer || p.guessed) s.word = this.word;
+    }
+    if (this.phase === 'drawing' || this.phase === 'reveal') {
+      const count = v => this.players.filter(q => q.vote === v).length;
+      s.votes = { up: count(1), down: count(-1), mine: p.vote };
     }
     if (this.phase === 'reveal') { s.word = this.word; s.reason = this.reason; }
     return s;

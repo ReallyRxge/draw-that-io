@@ -1,25 +1,35 @@
 // The drawer's side: brushes, colours, size, and turning finger or mouse movement into drawing messages.
 import { W, H, MIN_SIZE, MAX_SIZE, applyDraw } from './board.js';
+import { showNote, hideNote, hideTip } from './tips.js';
 
 const $ = id => document.getElementById(id);
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+// id, name, shortcut, what it does, icon
 const TOOLS = [
-  ['pen', 'Pen', 'P', '<path d="M4 20l1-5L16 4l4 4L9 19z"/>'],
-  ['paint', 'Paintbrush', 'B', '<path d="M20 3l-9 10 2 2 8-11zM10 14c-4-1-3 4-7 5 3 3 9 2 9-3z"/>'],
-  ['marker', 'Marker', 'M', '<path d="M8 21v-8l2-3h4l2 3v8zM10 10V5l4-2v7"/>'],
-  ['highlighter', 'Highlighter', 'H', '<path d="M9 13l7-9 4 4-9 7zM9 13l2 2-3 3H4zM3 22h18"/>'],
-  ['crayon', 'Crayon', 'C', '<path d="M5 15L15 5l4 4L9 19zM5 15l-2 6 6-2M12 8l4 4"/>'],
-  ['spray', 'Spray', 'S', '<path d="M8 21V11q0-3 4-3t4 3v10zM10 8V5h4v3M6 3h.1M3 5h.1M6 7h.1M3 2h.1"/>'],
-  ['eraser', 'Eraser', 'E', '<path d="M8 20l-5-5L14 4l7 7-9 9zM9 9l7 7M8 20h13"/>'],
-  ['fill', 'Fill with colour', 'F', '<path d="M4 12l8-8 8 8-8 8zM12 4L9 1M4 12h16M21 16q3 5 0 5t0-5"/>'],
-  ['picker', 'Pick a colour from the drawing', 'I', '<path d="M4 20l1-4 8-8 3 3-8 8zM12 7l5 5M15 9l3-5 2 2-4 4"/>'],
-  ['undo', 'Undo', 'Ctrl+Z', '<path d="M8 5L3 10l5 5M3 10h11q6 0 6 5t-6 5h-3"/>'],
-  ['redo', 'Redo', 'Ctrl+Y', '<path d="M16 5l5 5-5 5M21 10H10q-6 0-6 5t6 5h3"/>'],
-  ['clear', 'Clear the canvas', '', '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>'],
+  ['pen', 'Pen', 'P', 'Smooth, even line', '<path d="M4 20l1-5L16 4l4 4L9 19z"/>'],
+  ['paint', 'Paintbrush', 'B', 'Thinner the faster you go', '<path d="M20 3l-9 10 2 2 8-11zM10 14c-4-1-3 4-7 5 3 3 9 2 9-3z"/>'],
+  ['marker', 'Marker', 'M', 'Slanted tip, thick and thin', '<path d="M8 21v-8l2-3h4l2 3v8zM10 10V5l4-2v7"/>'],
+  ['highlighter', 'Highlighter', 'H', 'See-through colour', '<path d="M9 13l7-9 4 4-9 7zM9 13l2 2-3 3H4zM3 22h18"/>'],
+  ['crayon', 'Crayon', 'C', 'Rough and grainy', '<path d="M5 15L15 5l4 4L9 19zM5 15l-2 6 6-2M12 8l4 4"/>'],
+  ['spray', 'Spray', 'S', 'Scattered dots', '<path d="M8 21V11q0-3 4-3t4 3v10zM10 8V5h4v3M6 3h.1M3 5h.1M6 7h.1M3 2h.1"/>'],
+  ['eraser', 'Eraser', 'E', 'Rubs out your drawing', '<path d="M8 20l-5-5L14 4l7 7-9 9zM9 9l7 7M8 20h13"/>'],
+  ['fill', 'Fill', 'F', 'Fills a closed shape', '<path d="M4 12l8-8 8 8-8 8zM12 4L9 1M4 12h16M21 16q3 5 0 5t0-5"/>'],
+  ['picker', 'Colour picker', 'I', 'Copies a colour from the drawing', '<path d="M4 20l1-4 8-8 3 3-8 8zM12 7l5 5M15 9l3-5 2 2-4 4"/>'],
+  ['undo', 'Undo', 'Ctrl+Z', 'Takes back the last thing', '<path d="M8 5L3 10l5 5M3 10h11q6 0 6 5t-6 5h-3"/>'],
+  ['redo', 'Redo', 'Ctrl+Y', 'Puts it back', '<path d="M16 5l5 5-5 5M21 10H10q-6 0-6 5t6 5h3"/>'],
+  ['clear', 'Clear', '', 'Wipes the whole drawing', '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>'],
 ];
-const COLOURS = ['#000000', '#5b5b66', '#a9a9b3', '#ffffff', '#5a3218', '#96592c', '#c98d5a', '#f4c9a0',
-  '#8c1220', '#e5322d', '#f5762b', '#ffb52e', '#ffe23d', '#b9dc3a', '#3fae49', '#1b6b3a',
-  '#0d7f86', '#38c0d0', '#9ad7f5', '#3b8bea', '#1f3fae', '#6b3fc4', '#c05ad8', '#f583b0'];
+const COLOUR_NAMES = new Map([
+  ['#000000', 'Black'], ['#5b5b66', 'Dark grey'], ['#a9a9b3', 'Light grey'], ['#ffffff', 'White'],
+  ['#5a3218', 'Dark brown'], ['#96592c', 'Brown'], ['#c98d5a', 'Tan'], ['#f4c9a0', 'Peach'],
+  ['#8c1220', 'Dark red'], ['#e5322d', 'Red'], ['#f5762b', 'Orange'], ['#ffb52e', 'Amber'],
+  ['#ffe23d', 'Yellow'], ['#b9dc3a', 'Lime'], ['#3fae49', 'Green'], ['#1b6b3a', 'Dark green'],
+  ['#0d7f86', 'Teal'], ['#38c0d0', 'Turquoise'], ['#9ad7f5', 'Light blue'], ['#3b8bea', 'Blue'],
+  ['#1f3fae', 'Dark blue'], ['#6b3fc4', 'Purple'], ['#c05ad8', 'Violet'], ['#f583b0', 'Pink'],
+]);
+const COLOURS = [...COLOUR_NAMES.keys()];
+
+const DONE = { undo: 'Undone', redo: 'Redone', clear: 'Drawing cleared' };
 
 export function setupTools({ board, painter, canDraw, send }) {
   const canvas = $('canvas'), stage = $('stage'), cursor = $('cursor');
@@ -53,6 +63,7 @@ export function setupTools({ board, painter, canDraw, send }) {
     finish();
     const m = act({ k, ...extra });
     if (m) send({ t: 'd', ...m });
+    return !!m;
   }
 
   const where = e => {
@@ -101,16 +112,18 @@ export function setupTools({ board, painter, canDraw, send }) {
   }
 
   function setTool(id) {
-    if (id === 'undo' || id === 'redo' || id === 'clear') return once(id);
+    const [, name, , about] = TOOLS.find(t => t[0] === id);
+    if (id === 'undo' || id === 'redo' || id === 'clear') return showNote(once(id) ? DONE[id] : `Nothing to ${id}`);
     if (id === 'picker' && tool !== 'picker') before = tool === 'eraser' ? 'pen' : tool;
     finish();
     tool = id;
+    showNote(name, about);
     draw();
   }
   function setColour(c) {
     finish();
     colour = c;
-    if (tool === 'eraser') tool = 'pen'; // choosing a colour means they want to draw again
+    if (tool === 'eraser') return setTool('pen'); // choosing a colour means they want to draw again
     draw();
   }
   // Colours that are not in the palette are kept handy once they have been used.
@@ -120,8 +133,8 @@ export function setupTools({ board, painter, canDraw, send }) {
     draw();
   }
 
-  $('brushes').innerHTML = TOOLS.map(([id, name, key, d]) => `<button type="button" data-tool="${id}" title="${name}${key ? ` (${key})` : ''}" aria-label="${name}">${svg(d)}</button>`).join('');
-  const swatch = c => `<button type="button" class="sw" data-c="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`;
+  $('brushes').innerHTML = TOOLS.map(([id, name, key, about, d]) => `<button type="button" data-tool="${id}" data-tip="${name}" data-about="${about}" data-key="${key}" aria-label="${name}">${svg(d)}</button>`).join('');
+  const swatch = c => `<button type="button" class="sw" data-c="${c}" style="--c:${c}" data-tip="${COLOUR_NAMES.get(c) || 'Your own colour'}" aria-label="${COLOUR_NAMES.get(c) || `Colour ${c}`}"></button>`;
   $('colours').innerHTML = COLOURS.map(swatch).join('');
   $('brushes').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTool(b.dataset.tool); });
   $('tools').addEventListener('click', e => { const b = e.target.closest('.sw'); if (b) setColour(b.dataset.c); });
@@ -144,12 +157,12 @@ export function setupTools({ board, painter, canDraw, send }) {
   addEventListener('keydown', e => {
     if (!canDraw() || e.target.matches('input:not([type=range]), textarea')) return;
     const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); return once(k === 'y' || e.shiftKey ? 'redo' : 'undo'); }
+    if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) { e.preventDefault(); return setTool(k === 'y' || e.shiftKey ? 'redo' : 'undo'); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if ((k === '[' || k === ']') && paints()) { sizes[tool] = Math.min(100, Math.max(0, sizes[tool] + (k === ']' ? 6 : -6))); return draw(); }
     const t = TOOLS.find(t => t[2].toLowerCase() === k);
     if (t) setTool(t[0]);
   });
   draw();
-  return { stop: () => { clearInterval(timer); stroke = null; batch = []; cursor.style.display = 'none'; } };
+  return { stop: () => { clearInterval(timer); stroke = null; batch = []; cursor.style.display = 'none'; hideNote(); if (!$('tools').offsetParent) hideTip(); } };
 }

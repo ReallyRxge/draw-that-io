@@ -186,6 +186,7 @@ function render(old) {
   $('clock').style.visibility = phase === 'over' ? 'hidden' : '';
   renderPlayers();
   renderWord();
+  renderVotes();
   renderCover();
   const g = $('guess');
   g.placeholder = phase === 'drawing' && !me().guessed && !drawing ? 'Type your guess' : 'Say something';
@@ -280,6 +281,19 @@ function renderWord() {
   w.setAttribute('aria-label', 'Word: ' + words.map(c => c.length + ' letters').join(', '));
 }
 
+function renderVotes() {
+  const { votes: v, drawer, you } = state;
+  $('votes').hidden = !v || drawer === you;
+  if (!v) return;
+  for (const b of $('votes').children) {
+    const n = b.dataset.vote > 0 ? v.up : v.down;
+    b.setAttribute('aria-pressed', v.mine === +b.dataset.vote);
+    b.disabled = v.mine !== 0; // one vote each per drawing
+    b.lastElementChild.textContent = n || '';
+  }
+  $('tally').textContent = `👍 ${v.up}  👎 ${v.down}`;
+}
+
 function renderCover() {
   const s = state, c = $('cover'), drawer = s.drawer && byId(s.drawer);
   c.className = s.phase;
@@ -288,9 +302,10 @@ function renderCover() {
     if (s.choices) c.replaceChildren(el('h2', {}, 'Your turn. What will you draw?'), el('div', { className: s.choices.length > 3 ? 'pick many' : 'pick' }, ...s.choices.map((w, i) => el('button', { className: 'big', onclick: () => send({ t: 'pick', i }) }, w))));
     else c.replaceChildren(drawer ? face(drawer.avatar) : '', el('h2', {}, `${drawer?.name ?? 'Someone'} is choosing a word`));
   } else if (s.phase === 'reveal') {
-    const why = { time: 'Time’s up', all: 'Everyone got it', skip: `${drawer?.name} skipped`, gone: 'The artist wandered off' }[s.reason];
+    const why = { time: 'Time’s up', all: 'Everyone got it', gone: 'The artist wandered off' }[s.reason];
     c.replaceChildren(el('p', {}, why), el('h2', {}, s.word ? `It was “${s.word}”` : 'On to the next one'),
-      el('div', { className: 'gains' }, ...[...s.players].sort((a, b) => b.gain - a.gain).map(p => el('span', { className: p.gain ? '' : 'zero' }, p.name + ' ', el('b', {}, '+' + p.gain)))));
+      el('div', { className: 'gains' }, ...[...s.players].sort((a, b) => b.gain - a.gain).map(p => el('span', { className: p.gain ? '' : 'zero' }, p.name + ' ', el('b', {}, '+' + p.gain)))),
+      s.votes.up + s.votes.down ? el('p', { className: 'rated' }, `👍 ${s.votes.up}  👎 ${s.votes.down}`) : '');
   } else if (s.phase === 'over') {
     const top = [...s.players].sort((a, b) => b.score - a.score), place = p => 1 + top.filter(q => q.score > p.score).length;
     const order = [top[1], top[0], top[2]].filter(Boolean);
@@ -339,7 +354,10 @@ function react(m) {
   $('floaters').append(s);
   setTimeout(() => s.remove(), 2400);
 }
-$('skip').onclick = () => send({ t: 'skip' });
+$('votes').addEventListener('click', e => {
+  const v = +e.target.closest('button')?.dataset.vote;
+  if (v) send({ t: 'vote', v });
+});
 
 // ---- bits and pieces ------------------------------------------------------
 let toastTimer;
@@ -353,7 +371,9 @@ let quiet = !!store.get('quiet');
 const showMute = () => {
   setMuted(quiet);
   $('mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${quiet ? '<path d="M17 9l5 6M22 9l-5 6"/>' : '<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}</svg>`;
-  $('mute').setAttribute('aria-label', quiet ? 'Turn sound on' : 'Turn sound off');
+  const label = quiet ? 'Turn sound on' : 'Turn sound off';
+  $('mute').setAttribute('aria-label', label);
+  $('mute').dataset.tip = label;
 };
 showMute();
 $('mute').onclick = () => { quiet = !quiet; store.set('quiet', quiet); showMute(); };

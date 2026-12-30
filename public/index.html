@@ -83,29 +83,37 @@
     <div id="word" aria-live="polite"></div>
     <div class="top"><span id="round"></span>
       <button class="icon" id="mute" aria-label="Sound"></button>
-      <button class="icon" data-do="leave" aria-label="Leave game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <button class="icon" data-do="leave" aria-label="Leave game" data-tip="Leave game"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   </header>
   <ul id="players"></ul>
   <div id="stage">
     <canvas id="canvas" aria-label="Drawing"></canvas>
     <div id="cursor"></div>
     <div id="floaters" aria-hidden="true"></div>
+    <div id="note" role="status" hidden></div>
     <div id="cover" hidden></div>
   </div>
   <div id="ticker" aria-hidden="true"></div>
   <section id="tools" aria-label="Drawing tools">
     <div id="brushes" role="toolbar" aria-label="Tools"></div>
-    <div class="size"><i></i><input type="range" id="size" min="0" max="100" aria-label="Brush size"><button class="plain" id="skip">Skip turn</button></div>
+    <div class="size"><i></i><input type="range" id="size" min="0" max="100" aria-label="Brush size" data-tip="Brush size" data-about="Or press [ and ]"><span id="tally" data-tip="Likes and dislikes" data-about="What the others think of your drawing"></span></div>
     <div id="colours" role="group" aria-label="Colours"></div>
-    <div id="recent"><label id="mix"><input type="color" id="custom" value="#e5322d"><span>Mix a colour</span></label><div></div></div>
+    <div id="recent"><label id="mix" data-tip="Mix a colour" data-about="Choose any colour you like"><input type="color" id="custom" value="#e5322d"><span>Mix a colour</span></label><div></div></div>
   </section>
   <section id="talk">
     <ol id="log" aria-live="polite"></ol>
-    <div id="reacts"></div>
+    <div id="feel">
+      <div id="votes" role="group" aria-label="Rate the drawing">
+        <button type="button" data-vote="1" data-tip="Like this drawing" aria-label="Like this drawing">👍<b></b></button>
+        <button type="button" data-vote="-1" data-tip="Dislike this drawing" aria-label="Dislike this drawing">👎<b></b></button>
+      </div>
+      <div id="reacts"></div>
+    </div>
     <form id="say"><input id="guess" maxlength="100" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button aria-label="Send"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></form>
   </section>
 </main>
 
+<div id="tip" aria-hidden="true" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="js/app.js"></script>
 </body>

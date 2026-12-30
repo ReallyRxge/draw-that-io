@@ -139,7 +139,7 @@ test('someone joining mid-game gets a turn in that round', () => {
   const { game, clock, ids } = playing(2, {});
   const late = game.join({ name: 'late', token: 'x' }).player.id;
   const order = [game.drawerId];
-  for (let i = 0; i < 2; i++) { game.handle(game.drawerId, { t: 'skip' }); clock.tick(REVEAL_MS); order.push(game.drawerId); clock.tick(CHOOSE_MS); }
+  for (let i = 0; i < 2; i++) { game.endTurn('time'); clock.tick(REVEAL_MS); order.push(game.drawerId); clock.tick(CHOOSE_MS); }
   assert.deepEqual(order, [...ids, late]);
 });
 
@@ -210,4 +210,39 @@ test('faces keep a valid colour and reject anything else', () => {
   const look = avatar => game.join({ name: 'x', avatar }).player.avatar;
   assert.deepEqual(look({ c: '#12abEF', f: 5 }), { c: '#12abEF', f: 5 });
   for (const bad of [null, [1, 2, 3], { c: '"><script>', f: 'x' }]) assert.deepEqual(look(bad), { c: '#ffd93b', f: 0 });
+});
+
+test('each guesser gets one like or dislike per drawing, and a fresh one next turn', () => {
+  const { game, ids, last, inbox, clock } = playing(3);
+  const [artist, a, b] = ids, votes = id => last(id, 'state').votes;
+  for (const v of [5, 0, '1', null, undefined]) game.handle(a, { t: 'vote', v });
+  game.handle(artist, { t: 'vote', v: 1 });
+  assert.deepEqual(votes(artist), { up: 0, down: 0, mine: 0 }, 'no junk, and no voting for yourself');
+  game.handle(a, { t: 'vote', v: 1 }); game.handle(b, { t: 'vote', v: -1 });
+  assert.deepEqual(votes(artist), { up: 1, down: 1, mine: 0 });
+  assert.deepEqual(votes(a), { up: 1, down: 1, mine: 1 });
+  for (const v of [1, -1, 0]) { game.handle(a, { t: 'vote', v }); game.handle(b, { t: 'vote', v }); }
+  assert.deepEqual(votes(b), { up: 1, down: 1, mine: -1 }, 'the first vote is final');
+  assert.deepEqual(inbox[artist].filter(m => m.t === 'react').map(m => m.e), ['👍', '👎']);
+  clock.tick(80000); assert.equal(game.phase, 'reveal');
+  game.handle(a, { t: 'vote', v: -1 }); assert.deepEqual(votes(a), { up: 1, down: 1, mine: 1 }, 'still final while the word is shown');
+  assert.equal(game.player(artist).score, 0, 'votes are worth no points');
+  clock.tick(REVEAL_MS); assert.equal(last(b, 'state').votes, undefined);
+  game.handle(game.drawerId, { t: 'pick', i: 0 }); assert.deepEqual(votes(artist), { up: 0, down: 0, mine: 0 });
+  game.handle(b, { t: 'vote', v: 1 }); assert.equal(votes(artist).up, 1, 'a new drawer, a new vote');
+});
+
+test('leaving and coming back does not add a second vote', () => {
+  const { game, ids, last } = playing(3);
+  game.handle(ids[1], { t: 'vote', v: 1 });
+  game.handle(ids[1], { t: 'leave' });
+  const back = game.join({ name: 'P1', avatar: {}, token: 'new' }).player;
+  game.handle(back.id, { t: 'vote', v: 1 });
+  assert.equal(last(ids[0], 'state').votes.up, 1);
+});
+
+test('the artist cannot skip their turn', () => {
+  const { game, ids } = playing(2);
+  game.handle(ids[0], { t: 'skip' });
+  assert.equal(game.phase, 'drawing');
 });
